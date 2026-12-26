@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { modules, finish, U } from './geo.js';
 import { textures } from './tex.js';
-import { world, groupMatrix, drawer, fallY, spine, sm, smr, FALL } from './world.js';
+import { world, groupMatrix, drawer, fallY, spine, sm, smr, FALL, BEATS, shake } from './world.js';
+import { score } from './audio.js';
 
 const Q = new URLSearchParams(location.search), CAP = Q.has('cap');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAP });
@@ -10,7 +11,7 @@ const T0 = performance.now(), tex = textures(Math.min(Q.has('an') ? +Q.get('an')
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .25, 900);
 
 // ---------- 공용 재질 ----------
-const UN = { tC: { value: tex.col }, tN: { value: tex.nrm }, uT: { value: 0 }, uP: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uRoom: { value: 1 } };
+const UN = { tC: { value: tex.col }, tN: { value: tex.nrm }, uT: { value: 0 }, uP: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uRoom: { value: 1 }, uPulse: { value: 0 } };
 const VS = `
 in vec4 aF; in vec4 aA; in vec4 aB; in vec4 iA;
 out vec3 vW; out vec3 vN; out vec4 vF; out vec4 vB; flat out vec4 vA; flat out vec4 vI;
@@ -18,7 +19,7 @@ void main(){ vec4 w = instanceMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(instan
 const FS = `
 precision highp float; precision highp sampler2DArray;
 in vec3 vW; in vec3 vN; in vec4 vF; in vec4 vB; flat in vec4 vA; flat in vec4 vI;
-uniform sampler2DArray tC,tN; uniform float uT,uRoom; uniform vec3 uP,uCam; out vec4 o;
+uniform sampler2DArray tC,tN; uniform float uT,uRoom,uPulse; uniform vec3 uP,uCam; out vec4 o;
 const vec4 K[16]=vec4[16](vec4(.42,1.6,0.,1.),vec4(.42,1.6,0.,1.),vec4(1.7,1.7,1.,1.),vec4(.8,.8,2.,1.),vec4(.8,.8,2.,0.),vec4(.4,.4,3.,1.),vec4(.6,.833,4.,1.),vec4(.4,.8,5.,1.),vec4(.28,.42,6.,0.),vec4(.4,1.6,0.,1.),vec4(2.,2.,7.,1.),vec4(1.,1.,2.,1.),vec4(.5,.5,6.,1.),vec4(1.,1.,2.,1.),vec4(.4,.8,5.,1.),vec4(3.,3.,7.,1.));
 const vec3 C[16]=vec3[16](vec3(.34,.185,.10),vec3(.66,.43,.245),vec3(.60,.52,.36),vec3(.93,.87,.76),vec3(.93,.87,.76),vec3(.74,.62,.45),vec3(.175,.18,.19),vec3(.36,.215,.13),vec3(.86,.70,.44),vec3(.05,.032,.028),vec3(.42,.10,.075),vec3(1.,.82,.55),vec3(.92,.62,.22),vec3(.9,.8,.6),vec3(.60,.42,.26),vec3(.10,.13,.24));
 vec3 fogc(vec3 vd){ vec3 f=mix(vec3(.265,.155,.078),vec3(.055,.112,.185),smoothstep(.10,-.60,vd.y)); return f*(1.+.35*exp(-abs(vd.y+.05)*5.)); }
@@ -39,6 +40,7 @@ void main(){
   if(m==2){ float a=min(vF.y,vF.w-vF.y); if(vF.w<1.1){ float h=smoothstep(.036,.03,a); alb=mix(alb,vec3(.045,.06,.045)*(.7+.6*t.x),h); } else { vec2 g=abs(fract(vec2(vF.x/1.8,vF.y/.9))-.5); float h=ln((.5-g.y)*.9,.035); alb=mix(alb,vec3(.05,.065,.05),h);} }
   float flick=1.+.05*sin(uT*7.+vI.x*40.)*sin(uT*3.1+vI.x*90.);
   vec3 lamp=mix(vec3(1.,.41,.115),vec3(1.,.53,.21),clamp(vI.w*.75+fract(vI.x*5.7)*.35-.05,0.,1.))*vI.y*(.78+.4*fract(vI.w*9.3))*flick;
+  { float dp=length(uCam-vW), h=fract(vI.x*17.3), on=10.+clamp((dp-40.)/210.,0.,1.)*1.45+h*.28; float off=smoothstep(8.7,9.7,uT-h*.25)*smoothstep(34.,62.,dp); float k=smoothstep(on,on+.13,uT); lamp*=mix(1.,mix(.035,1.+1.3*exp(-max(uT-on,0.)*4.),k),off); lamp*=1.+uPulse*(.6+.8*h); }
   vec3 lb=lamp*vec3(1.,.82,.62);
   vec4 B=clamp(vB,0.,60.); B.xy=B.xy/(1.+B.xy*vec2(.27,.3)); B.w=B.w/(1.+B.w*.75);
   float below=smoothstep(12.,-170.,vW.y-uCam.y), ao=B.z;
@@ -67,7 +69,7 @@ void main(){
 }`;
 const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, uniforms: UN });
 
-const dome = new THREE.Mesh(new THREE.BoxGeometry(500, 500, 500), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, vertexShader: 'out vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position.z=gl_Position.w*.9999999; }', fragmentShader: 'precision highp float; in vec3 p; out vec4 o; '+'vec3 fogc(vec3 vd){ vec3 f=mix(vec3(.265,.155,.078),vec3(.055,.112,.185),smoothstep(.10,-.60,vd.y)); return f*(1.+.35*exp(-abs(vd.y+.05)*5.)); }'+' uniform vec3 uCam; float h(vec2 c){ return fract(sin(dot(c,vec2(127.1,311.7)))*43758.5); } void main(){ vec3 d=normalize(p), c=fogc(d); for(int k=0;k<7;k++){ for(int a=0;a<2;a++){ float t; vec2 q; if(a==0){ if(d.y>-.05) continue; float y0=floor((uCam.y-330.)/90.-float(k))*90.; t=(y0-uCam.y)/d.y; q=(uCam+d*t).xz; } else { if(d.z>-.05) continue; float z0=floor((uCam.z-330.)/90.-float(k))*90.; t=(z0-uCam.z)/d.z; q=(uCam+d*t).xy; } if(t<330.||t>1100.) continue; q+=float(k)*37.; vec2 b=floor(q/28.); if(h(b+float(k))<.5) continue; vec2 g=q/vec2(7.2,3.6), i=floor(g), f=abs(fract(g)-.5); vec2 w=fwidth(g)+.02; float on=step(.45,h(i+9.)); float m=smoothstep(.40+w.x,.40-w.x,f.x)*smoothstep(.30+w.y,.30-w.y,f.y)*on; c+=vec3(1.,.42,.13)*m*.17*exp(-(t-330.)/210.)*smoothstep(330.,400.,t); } } if(!(c.r+c.g+c.b<50.)) c=fogc(d); o=vec4(c,1.); }', uniforms: { uCam: UN.uCam } })); dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome);
+const dome = new THREE.Mesh(new THREE.BoxGeometry(500, 500, 500), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, vertexShader: 'out vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position.z=gl_Position.w*.99998; }', fragmentShader: 'precision highp float; in vec3 p; out vec4 o; '+'vec3 fogc(vec3 vd){ vec3 f=mix(vec3(.265,.155,.078),vec3(.055,.112,.185),smoothstep(.10,-.60,vd.y)); return f*(1.+.35*exp(-abs(vd.y+.05)*5.)); }'+' uniform vec3 uCam; float h(vec2 c){ return fract(sin(dot(c,vec2(127.1,311.7)))*43758.5); } void main(){ vec3 d=normalize(p), c=fogc(d); for(int k=0;k<7;k++){ for(int a=0;a<2;a++){ float t; vec2 q; if(a==0){ if(d.y>-.05) continue; float y0=floor((uCam.y-330.)/90.-float(k))*90.; t=(y0-uCam.y)/d.y; q=(uCam+d*t).xz; } else { if(d.z>-.05) continue; float z0=floor((uCam.z-330.)/90.-float(k))*90.; t=(z0-uCam.z)/d.z; q=(uCam+d*t).xy; } if(t<330.||t>1100.) continue; q+=float(k)*37.; vec2 b=floor(q/28.); if(h(b+float(k))<.5) continue; vec2 g=q/vec2(7.2,3.6), i=floor(g), f=abs(fract(g)-.5); vec2 w=min(vec2(t*.0011)/vec2(7.2,3.6),vec2(.3))+.02; float on=step(.45,h(i+9.)); float m=(1.-smoothstep(.40-w.x,.40+w.x,f.x))*(1.-smoothstep(.30-w.y,.30+w.y,f.y))*on; c+=vec3(1.,.42,.13)*m*.17*exp(-(t-330.)/210.)*smoothstep(330.,400.,t); } } o=vec4(clamp(c,0.,4.),1.); }', uniforms: { uCam: UN.uCam } })); dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome);
 // ---------- 성 짓기 ----------
 const info0 = []; const L = modules(), W = world(), types = []; const T1 = performance.now();
 for (const name in L) {
@@ -112,6 +114,13 @@ const dust = new THREE.Mesh(pg, new THREE.ShaderMaterial({ glslVersion: THREE.GL
   vertexShader: `in vec4 q; uniform vec3 uCam; uniform float uT,uA; uniform mat4 uVP,uPVP; out vec2 vU; out float vK; void main(){ vec3 S=vec3(46.); vec3 b=q.xyz*S+vec3(sin(uT*.6+q.w*40.),uT*.5,cos(uT*.5+q.w*70.)); vec3 p=mod(b-uCam,S)-S*.5; float d=length(p); p+=uCam; vec4 a=uVP*vec4(p,1.), c=uPVP*vec4(p,1.); if(a.w<.4||c.w<.4){gl_Position=vec4(2.);return;} vec2 s=a.xy/a.w, e=mix(s,c.xy/c.w,.55); vec2 v=(e-s)*vec2(uA,1.); float l=length(v); vec2 dr=l>1e-5?v/l:vec2(1.,0.); float r=(.008+.014*q.w)/a.w*1.6; vec2 off=dr*mix(-r,l+r,position.x)+vec2(-dr.y,dr.x)*r*position.y; gl_Position=vec4(s+off/vec2(uA,1.),a.z/a.w,1.); vU=position.xy; vK=smoothstep(23.,8.,d)*smoothstep(.5,2.5,d)*(.25+.75*q.w)*r/(r+l*.12); }`,
   fragmentShader: `precision highp float; in vec2 vU; in float vK; uniform float uO; out vec4 o; void main(){ float a=exp(-vU.y*vU.y*4.)*smoothstep(0.,.3,vU.x)*smoothstep(1.,.7,vU.x); o=vec4(vec3(1.,.55,.2)*a*vK*2.2*uO,0.); }` })); dust.frustumCulled = false; dust.renderOrder = 9; scene.add(dust);
 
+// ---------- 떨어지는 창호지와 나뭇조각 ----------
+const ND = 1300, dg = new THREE.InstancedBufferGeometry(); { const g = new THREE.PlaneGeometry(1, 1, 4, 3); dg.setAttribute('position', g.attributes.position); dg.setIndex(g.index); const a = new Float32Array(ND * 4), b = new Float32Array(ND * 4); for (let i = 0; i < a.length; i++) { a[i] = Math.random(); b[i] = Math.random(); } dg.setAttribute('q', new THREE.InstancedBufferAttribute(a, 4)); dg.setAttribute('q2', new THREE.InstancedBufferAttribute(b, 4)); dg.instanceCount = ND; }
+const debris = new THREE.Mesh(dg, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uCam: UN.uCam, uT: UN.uT, uK: { value: 0 } },
+  vertexShader: `in vec4 q,q2; uniform vec3 uCam; uniform float uT,uK; out vec3 vP; out vec2 vU; flat out vec4 vQ; mat3 rt(vec3 a,float r){ float s=sin(r),c=cos(r),o=1.-c; return mat3(o*a.x*a.x+c,o*a.x*a.y+a.z*s,o*a.z*a.x-a.y*s,o*a.x*a.y-a.z*s,o*a.y*a.y+c,o*a.y*a.z+a.x*s,o*a.z*a.x+a.y*s,o*a.y*a.z-a.x*s,o*a.z*a.z+c); }
+  void main(){ vec3 S=vec3(32.,36.,32.); vec3 w=q.xyz*S+vec3(sin(uT*1.3+q.w*40.)*.8,-uT*(3.+5.*q2.x),cos(uT*1.1+q.w*70.)*.8); vec3 c=mod(w-uCam,S)-S*.5; float d=length(c); bool pa=q.w<.62; vec2 z=pa?vec2(.20+.34*q2.y*q2.y,.16+.26*q2.z*q2.z):vec2(.022+.03*q2.y,.25+.5*q2.z); vec3 p=vec3(position.xy*z,0.); if(pa) p.z=(position.x*position.x*(q2.w-.3)*.9+position.x*position.y*.5*q2.y)*z.x; float s=smoothstep(2.2,4.5,d)*smoothstep(16.,12.,d)*uK; p=rt(normalize(q2.xyz-.5),uT*(1.5+4.*q2.w)+q.x*30.)*p*s; vP=c+p+uCam; vU=position.xy; vQ=vec4(q.w,q2.yzw); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+  fragmentShader: `precision highp float; in vec3 vP; in vec2 vU; flat in vec4 vQ; uniform vec3 uCam; out vec4 o; void main(){ vec3 n=normalize(cross(dFdx(vP),dFdy(vP))); float a=abs(dot(n,normalize(vec3(.5,.3,.8)))), b=abs(dot(n,normalize(vec3(-.7,.5,.2)))); vec3 c; if(vQ.x<.62){ float e=sin(vU.y*17.+vQ.y*40.)*.03+sin(vU.y*41.+vQ.z*9.)*.02; if(abs(vU.x)>.44+e) discard; float f=.9+.1*sin(vU.x*60.+sin(vU.y*23.)*3.); c=vec3(.80,.72,.58)*f*(vec3(1.,.56,.25)*(.2+.6*a)+vec3(.12,.19,.3)*(.4+.5*b)); } else c=vec3(.27,.15,.08)*(.8+.3*sin(vU.x*30.+vQ.y*20.))*(vec3(1.,.6,.3)*(.2+.8*a)+vec3(.12,.18,.28)*b); o=vec4(c,1.); }` })); debris.frustumCulled = false; debris.renderOrder = 4; scene.add(debris);
+
 // ---------- 후처리 ----------
 const HF = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
 const main = new THREE.WebGLRenderTarget(4, 4, { ...HF, depthBuffer: true, samples: Q.has('ms') ? +Q.get('ms') : 4 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -143,13 +152,15 @@ function camera(t) {
   const pitch = -1 * sm(1.4, 3, t) + 3.5 * sm(1.6, 2.8, t) * (1 - sm(2.9, 4.4, t)) - 9 * sm(3.4, 4.6, t) - 50 * smr(4.45, 6.0, t) + 17 * sm(6.0, 7.5, t) - 15 * sm(8.2, 11, t);
   const yaw = 5 * sm(1.7, 3, t) * (1 - sm(2.8, 4.3, t)) - 5 * sm(3, 4.4, t) * (1 - sm(4.4, 5.4, t)) + 13 * sm(5.6, 8, t) * (1 - sm(8, 11.2, t));
   const roll = 180 * smr(5.4, 11.0, t) + Math.sin(t * 2.3) * .5 * jit;
-  eu.set((pitch + Math.sin(t * 17) * .12 * jit) * RAD, yaw * RAD, roll * RAD); cam.quaternion.setFromEuler(eu);
+  const sh = shake(W.groups, t) * .34;
+  eu.set((pitch + Math.sin(t * 17) * .12 * jit + Math.sin(t * 71) * sh) * RAD, (yaw + Math.sin(t * 59 + 1) * sh * .6) * RAD, (roll + Math.sin(t * 47 + 2) * sh * .8) * RAD); cam.quaternion.setFromEuler(eu);
   const asp = VW / VH; let fov = 50 + 14 * sm(1.2, 2.4, t) + 10 * sm(5, 6.6, t) - 9 * sm(9.4, 12, t); if (asp < 1.3) fov = 2 * Math.atan(Math.tan(fov * RAD / 2) * Math.min(1.45, 1.3 / asp)) / RAD; cam.fov = fov; cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
 }
 function frame(t) {
   PVP.copy(camera(t - 1 / 48)); VP.copy(camera(t)); IVP.copy(VP).invert(); UN.uT.value = t; UN.uCam.value.copy(cam.position);
   const p = W.person; UN.uP.value.set(p.x + (t - 7) * .7 + .88, p.y + 1, p.z - .1);
+  { let v = 0; for (const b of BEATS) if (t > b) v += Math.exp(-(t - b) * 5.5); UN.uPulse.value = .34 * v * sm(1.2, 1.8, t); } debris.material.uniforms.uK.value = sm(4.55, 5.3, t) * (1 - .5 * sm(10, 12, t)); debris.visible = t > 4.55;
   const c0 = performance.now(); place(t); info.cpu = +(performance.now() - c0).toFixed(1); PU.uA.value = VW / VH; PU.uO.value = .25 + .75 * sm(1.2, 2, t); du.uTan.value.set(Math.tan(cam.fov * RAD / 2) * cam.aspect, Math.tan(cam.fov * RAD / 2)); du.uPx.value.set(1 / main.width, 1 / main.height);
   renderer.setRenderTarget(main); renderer.setClearColor(0x120d0a, 1); renderer.clear(); renderer.info.autoReset = false; renderer.info.reset(); renderer.render(scene, cam); info.tris = renderer.info.render.triangles;
   run(aoM, aoA); aoBl.uniforms.t.value = aoA.texture; aoBl.uniforms.uD.value.set(1 / aoA.width, 0); run(aoBl, aoB); aoBl.uniforms.t.value = aoB.texture; aoBl.uniforms.uD.value.set(0, 1 / aoA.height); run(aoBl, aoA);
@@ -161,21 +172,25 @@ function frame(t) {
 // ---------- 경로 가시성: 카메라 길이 정해져 있으므로 보이는 부재만 미리 골라 둔다 ----------
 const idM = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'in vec4 iA; flat out float k; void main(){ k=iA.z; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'precision highp float; flat in float k; out vec4 o; void main(){ float a=k+1.; o=vec4(mod(a,256.),mod(floor(a/256.),256.),floor(a/65536.),255.)/255.; }' });
 function visibility() {
-  const w = 1200, h = 620, rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), px = new Uint8Array(w * h * 4), S = [], n = Math.ceil(13.4 / PDT) + 2; cover = Math.max(1.94, VW / VH); PVS = null; dome.visible = dust.visible = false; scene.overrideMaterial = idM; renderer.setClearColor(0, 0);
+  const w = 1200, h = 620, rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), px = new Uint8Array(w * h * 4), S = [], n = Math.ceil(13.4 / PDT) + 2; cover = Math.max(1.94, VW / VH); PVS = null; dome.visible = dust.visible = debris.visible = false; scene.overrideMaterial = idM; renderer.setClearColor(0, 0);
   for (let k = 0; k < n; k++) { mark = new Uint8Array(NI); const t = k * PDT; camera(t); cam.fov = Math.min(150, cam.fov * 1.1); cam.aspect = cover; cam.updateProjectionMatrix(); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); place(t); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); for (let i = 0; i < px.length; i += 4) { const a = px[i] + px[i + 1] * 256 + px[i + 2] * 65536; if (a) mark[a - 1] = 1; } S.push(mark); }
   mark = null; scene.overrideMaterial = null; dome.visible = dust.visible = true; rt.dispose();
   const P = []; for (let k = 0; k < n - 1; k++) { const s = [k - 1, k, k + 1, k + 2].map(i => S[Math.max(0, Math.min(n - 1, i))]); P.push(types.map(T => { const l = []; for (let i = 0; i < T.n; i++) { const q = T.id + i; if (s[0][q] || s[1][q] || s[2][q] || s[3][q] || T.g[i] >= 0) l.push(i); } return Int32Array.from(l); })); } PVS = P;
 }
 // ---------- 재생 ----------
 info.build = [Math.round(T1 - T0), Math.round(performance.now() - T1)]; PR = Q.has('pr') ? +Q.get('pr') : Math.min(devicePixelRatio, 1.5); resize(); { const a = performance.now(); visibility(); info.pvs = Math.round(performance.now() - a); } addEventListener('resize', () => { resize(); if (VW / VH > cover || VW / VH < 1.3) PVS = null; if (CAP) frame(last); });
-let last = 0; window.__info = info; window.__dbg = { types, frame, renderer, setPR(p) { PR = p; resize(); }, mat, main, dome, dust }; window.__frame = t => { last = t; const a = performance.now(); frame(t); const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); info.ms = performance.now() - a; return JSON.stringify(info); };
+let last = 0; window.__info = info; window.__dbg = { types, frame, renderer, setPR(p) { PR = p; resize(); }, mat, main, dome, dust, debris }; window.__frame = t => { last = t; const a = performance.now(); frame(t); const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); info.ms = performance.now() - a; return JSON.stringify(info); };
+const sound = CAP ? null : score(W.groups); sound?.catch(() => {}); // 소리를 못 만드는 환경에서도 화면은 그대로 나온다
 if (CAP) { __frame(+Q.get('cap') || 0); window.__ready = 1; }
 else {
   { // 예열 + 이 기기에 맞는 해상도를 시작 전에 고른다(재생 중 끊김 방지)
-    const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); for (const t of [0, 3, 6, 9, 12]) { frame(t); sync(); }
+    const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let t = 0; t <= 12.4; t += .4) { frame(t); sync(); }
     for (let k = 0; k < 6; k++) { const a = performance.now(); for (const t of [3, 5.5, 7.6, 9, 3.4, 11]) { frame(t); sync(); } const ms = (performance.now() - a) / 6; info.ms = ms; if (ms < 15.5 || PR <= .72 || Q.has('pr')) break; PR = Math.max(.72, PR * Math.max(.72, Math.sqrt(14 / ms))); resize(); }
   }
-  let st = performance.now() + 250, prev = 0, slow = 0, n = 0; const replay = () => { st = performance.now(); }; addEventListener('pointerdown', replay); addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'KeyR') replay(); });
+  let st = performance.now() + 250, prev = 0, slow = 0, n = 0; // 브라우저는 클릭 전에는 소리를 막는다: 첫 재생은 무음일 수 있고, 클릭하면 소리와 함께 처음부터
+  const AC = window.AudioContext && new AudioContext(); let track = null, node = null, mute = false; const play = off => { if (node) { node.stop(); node = null; } if (!track || !AC || AC.state !== 'running' || off >= track.duration) return; node = AC.createBufferSource(); node.buffer = track; const g = AC.createGain(); g.gain.value = mute ? 0 : 1; node.vol = g.gain; node.connect(g).connect(AC.destination); node.start(AC.currentTime + Math.max(0, -off), Math.max(0, off)); };
+  if (AC) sound.then(b => { track = b; play((performance.now() - st) / 1000); }).catch(() => {});
+  const replay = async () => { if (AC && AC.state !== 'running') await Promise.race([AC.resume(), new Promise(r => setTimeout(r, 400))]).catch(() => {}); st = performance.now() + 60; play(-.06); }; addEventListener('pointerdown', replay); addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'KeyR') replay(); if (e.code === 'KeyM') { mute = !mute; if (node) node.vol.value = mute ? 0 : 1; } });
   document.addEventListener('visibilitychange', () => { prev = 0; });
   renderer.setAnimationLoop(now => {
     const dt = now - prev; if (Q.has('stat')) (window.__dt ??= []).push([+((now - st) / 1000).toFixed(2), Math.round(dt * 10) / 10, +PR.toFixed(2), info.cpu]); if (prev && dt < 400) { n++; if (dt > 40) slow++; if (n >= 24) { if (slow > 14 && PR > .7) { PR = Math.max(.7, PR * .84); resize(); } n = slow = 0; } } prev = now;

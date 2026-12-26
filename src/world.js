@@ -14,6 +14,13 @@ export const spine = y => { const a = Math.max(0, -y); return [9 * Math.sin(a / 
 export const YEND = fallY(12);
 const deep = y => { const s = spine(y); if (y < YEND) { const e = spine(YEND); return [e[0] + 6 * Math.sin((YEND - y) / 90), e[1] - (YEND - y) * .55]; } return s; };
 
+// ---------- 박자: 딱따기 소리 한 번에 성 전체가 함께 움직인다 ----------
+export const BEATS = [1.85, 2.7, 3.75, 4.55];
+const snap = (k, i) => k.map(([a, d, v]) => { if (a > 5) return [a, d * .88, v]; const b = BEATS.reduce((m, x) => Math.abs(x - a) < Math.abs(m - a) ? x : m); return [b + (i * .37 % 1) * .07, Math.min(d * .76, b === 2.7 ? .94 : b === 3.75 ? .8 : 1.25), v]; });
+let HITS = null;
+// 덩어리가 맞물려 멈출 때 카메라에 전해지는 충격
+export const shake = (groups, t) => { HITS ??= groups.flatMap(g => (g.k || []).map(([a, d]) => { const e = a + d - .06, y = fallY(e), s = spine(y); return [e, 1 / (1 + Math.hypot(g.c[0] - s[0], g.c[1] - y, g.c[2] - s[1]) / 26)]; })).concat([[1.08, .5], [4.97, 1.5]]); let v = 0; for (const [e, k] of HITS) if (t > e && t < e + .8) v += k * Math.exp(-(t - e) * 8); return Math.min(v, 1.6); };
+
 // ---------- 격자 ----------
 const X0 = -34, Y0 = -206, Z0 = -96, NX = 68, NY = 230, NZ = 106;
 const occ = new Uint8Array(NX * NY * NZ); // 0 채울 곳, 1 허공, 2 건물, 3 예약(움직임)
@@ -92,7 +99,7 @@ export function world() {
   }
   // 움직이는 덩어리 -----------------------------
   const mover = (c, dims, R, an) => { const g = groups.length; const w = [0, 1, 2].map(i => Math.abs(R[0][i]) * dims[0] + Math.abs(R[1][i]) * dims[1] + Math.abs(R[2][i]) * dims[2]); let ext = w.map(v => v / 2 + .5); if (an.axis !== undefined) { const [p, q] = [0, 1, 2].filter(i => i !== an.axis), rr = Math.hypot(w[p], w[q]) / 2 + .4; ext[p] = ext[q] = rr; } if (an.sl) ext = ext.map((e, i) => e + Math.abs(an.sl[i]));
-    fill(c[0] - ext[0], c[0] + ext[0], c[1] - ext[1], c[1] + ext[1], c[2] - ext[2], c[2] + ext[2], 3, (x, y, z) => 1); groups.push({ c: c.map(v => v * U), ...an }); building(c.map(v => v * U), dims, R, { g, dr: .3 }); };
+    fill(c[0] - ext[0], c[0] + ext[0], c[1] - ext[1], c[1] + ext[1], c[2] - ext[2], c[2] + ext[2], 3, (x, y, z) => 1); groups.push({ c: c.map(v => v * U), ...an, k: snap(an.k, groups.length) }); building(c.map(v => v * U), dims, R, { g, dr: .3 }); };
   const Q = Math.PI / 2;
   mover([-8, 2.5, -15], [5, 4, 4], UPR[0], { axis: 2, k: [[2.35, 1.25, Q], [4.1, .95, Q]] });
   mover([8.5, -3, -17], [5, 5, 4], UPR[1], { axis: 0, k: [[2.9, 1.3, -Q], [4.6, 1, -Q]] });
@@ -160,4 +167,4 @@ export function groupMatrix(g, t, out) {
   out.makeTranslation(g.c[0], g.c[1], g.c[2]); g.axis === 0 ? m1.makeRotationX(v) : g.axis === 1 ? m1.makeRotationY(v) : m1.makeRotationZ(v); out.multiply(m1).multiply(m2.makeTranslation(-g.c[0], -g.c[1], -g.c[2])); return out;
 }
 // 서랍처럼 드나드는 방: 0..1
-export function drawer(t0, t) { const a = 1.5 + t0 * 3.1, p = 2.9 + ((t0 * 97) % 1) * 1.6; let x = t - a; if (x < 0) return 0; const n = Math.floor(x / p); x -= n * p; const d = .55 + ((t0 * 31) % 1) * .35, h = p * .52; return eas(x / d) - eas((x - h) / d); }
+export function drawer(t0, t) { const q = t0 * 4, a = BEATS[Math.min(3, q | 0)] + (q % 1) * .5, p = 2.9 + ((t0 * 97) % 1) * 1.6; let x = t - a; if (x < 0) return 0; const n = Math.floor(x / p); x -= n * p; const d = .55 + ((t0 * 31) % 1) * .35, h = p * .52; return eas(x / d) - eas((x - h) / d); }
