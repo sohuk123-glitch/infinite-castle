@@ -149,6 +149,7 @@ export function world() {
     for (; k < len; k++) { const e = p.map((v, i) => v + out[i] * 4.5 + up[i] * 3.6), mid = p.map((v, i) => Math.floor((v + out[i] * 3 + up[i] * 3) / U)), en = e.map((v, i) => Math.floor((v + out[i] + up[i]) / U)); if (at(...mid) !== 1 || at(...en) !== 1 || near(...mid) < 1.9 || near(...en) < 1.9 || (en[1] > -9 && en[1] < 7 && Math.abs(en[0]) < 3 - en[2] * .05)) break; list.push(['Y', p]); p = e; if (k < len - 1 && rnd() < .5) { list.push(['W', p.map((v, i) => v + out[i] * 1.3)]); p = p.map((v, i) => v + out[i] * 2.6); } }
     if (k < 1) continue; for (const [ty, q] of list) add(ty, out, up, n, q); ns++;
   }
+  add('N', [1, 0, 0], [0, 1, 0], [0, 0, 1], [-2.95, .95, -8.3], { pw: 1.05 }); // 악사의 무대
   // 주인공 방 · 문 · 마루
   const b = [[-1, 0, 0], [0, 1, 0], [0, 0, -1]]; add('H', ...b, [0, 0, 0], { pw: 1 });
   for (const s of [-1, 1]) { groups.push({ door: s }); add('Hd', ...(s > 0 ? b : b), [s * .935, 0, -.045], { g: groups.length - 1, pw: 1 }); groups.push({ deck: s }); add('Hv', ...b, [s * 2.7, 0, -.02], { g: groups.length - 1, pw: 1 }); }

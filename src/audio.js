@@ -49,6 +49,10 @@ export async function score(groups) {
     curve(lp.frequency, t => 130 + 700 * sm(1.4, 4.3, t) * (1 - sm(4.4, 4.5, t)) + 900 * sm(5, 9, t) * (1 - sm(9.2, 11.4, t)) + 160 * sm(10, 12, t));
     curve(g.gain, t => (.03 + .10 * sm(1.1, 2.3, t) + .06 * sm(3, 4.35, t)) * hush(t) * (1 + .5 * sm(5, 8.6, t) * (1 - sm(9, 11, t))) * (1 - sm(12.2, 16.4, t)));
     lp.connect(g).connect(dry); for (const [f, a] of [[36.7, 1], [55, .8], [73.4, .7], [110, .5], [116.5, .32], [174.6, .3], [220, .22]]) for (const dt of [-5, 6]) { const o = C.createOscillator(), k = C.createGain(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt; k.gain.value = a * .5; o.connect(k).connect(lp); o.start(0); } }
+  // 검객: 펄럭이는 옷자락, 문짝을 박차는 소리, 칼의 여운
+  for (let t = 5.35; t < 8.2; t += .05 + .035 * R()) { const near = sm(5.2, 5.8, t) * (1 - sm(7.1, 8.2, t)), x = t < 6.6 ? .3 : .3 - (t - 6.6) * .8; burst(t, 330 + 260 * R(), 1.3, .012, .05, .16 * near * (.5 + R()), out(x)); }
+  wood(6.30, .45, .3, .8); burst(6.32, 2600, 1.2, .001, .05, .2, out(.3)); wood(6.62, 1.0, .3, .62); boom(6.62, .7, .3, 82); burst(6.62, 1100, .7, .02, .32, .5, out(.1));
+  for (const [f, a] of [[2637, .035], [3951, .022], [5587, .012]]) ping(6.74, f, 1.3, a, out(-.1));
   // 북: 낙하의 맥박. 등불 든 사람 앞에서는 비워 둔다
   for (const [t, v] of [[5.6, .6], [6.1, .6], [6.45, .45], [6.6, .75], [8.45, .6], [8.8, .7], [9.15, .85]]) boom(t, v, 0, 66);
   // 깊은 곳의 등불이 차례로 켜진다
