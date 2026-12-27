@@ -5,7 +5,7 @@ import { textures } from './tex.js';
 
 // L 부재 목록, W 배치, o { groupMatrix, drawer, cap, an, ms, game }
 export function engine(L, W, o) {
-const E = { list: null, mark: null, still: false, PR: 1, VW: 0, VH: 0 };
+const E = { list: null, mark: null, still: false, PR: 1, VW: 0, VH: 0, lod: 1, out: 0 };
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!o.cap });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false; document.body.appendChild(renderer.domElement);
 const tex = textures(Math.min(o.an ?? 8, renderer.capabilities.getMaxAnisotropy()));
@@ -33,14 +33,32 @@ void main(){
   vec3 t=texture(tC,vec3(uv,k.z)).rgb; vec4 nt=texture(tN,vec3(uv,k.z)); t=pow(t,vec3(1.5));
   vec3 alb=C[m]*t*1.35*vA.z*(.86+.28*fract(sd*13.7)); float rough=nt.z; if(m<2||m==7||m==5||m==14){ float bb=vI.w; vec3 st=bb<.34?vec3(.62,.60,.60):bb<.6?vec3(1.05,1.,.95):bb<.82?vec3(1.10,.84,.68):vec3(.86,.90,.92); alb*=mix(st,vec3(1.),m==5?.5:0.); }
   vec3 N=normalize(vN), Vv=uCam-vW; float d=length(Vv); vec3 V=Vv/d;
+#ifdef GAME
+  bool nr=d<23.; vec3 T=vec3(0.),Bt=T,n=N; vec2 e2=min(vF.xy,vF.zw-vF.xy); float ed=min(e2.x,e2.y); if(nr){ // 먼 배경은 어둡게 깔리므로 결·모서리·윤기 계산을 건너뛴다
+#endif
   // 접선공간
-  vec3 dx=dFdx(vW),dy=dFdy(vW); vec2 ux=dFdx(vF.xy),uy=dFdy(vF.xy); vec3 T=dx*uy.y-dy*ux.y, Bt=dy*ux.x-dx*uy.x; float tl=dot(T,T), bl=dot(Bt,Bt); T=tl>1e-20?T*inversesqrt(tl):vec3(0.); Bt=bl>1e-20?Bt*inversesqrt(bl):vec3(0.);
+  vec3 dx=dFdx(vW),dy=dFdy(vW); vec2 ux=dFdx(vF.xy),uy=dFdy(vF.xy); 
+#ifdef GAME
+  T=dx*uy.y-dy*ux.y; Bt=dy*ux.x-dx*uy.x;
+#else
+  vec3 T=dx*uy.y-dy*ux.y, Bt=dy*ux.x-dx*uy.x;
+#endif
+  float tl=dot(T,T), bl=dot(Bt,Bt); T=tl>1e-20?T*inversesqrt(tl):vec3(0.); Bt=bl>1e-20?Bt*inversesqrt(bl):vec3(0.);
   if(ux.x*uy.y-ux.y*uy.x<0.){T=-T;Bt=-Bt;}
   vec2 nn=(nt.xy*2.-1.)*clamp(40./d,0.,1.);
-  vec3 n=normalize(N+T*nn.x+Bt*nn.y);
+#ifndef GAME
+  vec3 n;
+#endif
+  n=normalize(N+T*nn.x+Bt*nn.y);
   // 모서리 닳음/면취
-  vec2 e2=min(vF.xy,vF.zw-vF.xy); float ed=min(e2.x,e2.y); float near=clamp(1.-d/22.,0.,1.);
+#ifndef GAME
+  vec2 e2=min(vF.xy,vF.zw-vF.xy); float ed=min(e2.x,e2.y);
+#endif
+  float near=clamp(1.-d/22.,0.,1.);
   if(m!=3&&m!=4&&m!=11&&m!=8){ float w=smoothstep(.012,.0,ed)*near; vec2 dir=e2.x<e2.y?vec2(vF.x<vF.z*.5?-1.:1.,0.):vec2(0.,vF.y<vF.w*.5?-1.:1.); n=normalize(n+(T*dir.x+Bt*dir.y)*w*.8); alb*=1.+w*.45; }
+#ifdef GAME
+  }
+#endif
   if(m==2){ float a=min(vF.y,vF.w-vF.y); if(vF.w<1.1){ float h=smoothstep(.036,.03,a); alb=mix(alb,vec3(.045,.06,.045)*(.7+.6*t.x),h); } else { vec2 g=abs(fract(vec2(vF.x/1.8,vF.y/.9))-.5); float h=ln((.5-g.y)*.9,.035); alb=mix(alb,vec3(.05,.065,.05),h);} }
   float flick=1.+.05*sin(uT*7.+vI.x*40.)*sin(uT*3.1+vI.x*90.);
   vec3 lamp=mix(vec3(1.,.41,.115),vec3(1.,.53,.21),clamp(vI.w*.75+fract(vI.x*5.7)*.35-.05,0.,1.))*vI.y*(.78+.4*fract(vI.w*9.3))*flick;
@@ -55,16 +73,23 @@ void main(){
   vec3 E=lamp*B.x*1.22+lb*B.y*.66;
   E+=amb*ao*(1.+.35*n.y)+ao*ao*(max(dot(n,normalize(vec3(.45,.65,.62))),0.)*vec3(.215,.23,.265)+max(dot(n,normalize(vec3(-.6,-.5,.35))),0.)*vec3(.11,.18,.29)); E+=vec3(.022,.017,.013);
 #ifdef GAME
-  for(int i=0;i<4;i++){ vec3 pd=uL[i].xyz-vW; float p2=dot(pd,pd); E+=uLc[i]*max(dot(n,pd)/sqrt(p2),0.)/(p2+.6); }
+  if(nr) for(int i=0;i<4;i++){ vec3 pd=uL[i].xyz-vW; float p2=dot(pd,pd); E+=uLc[i]*max(dot(n,pd)/sqrt(p2),0.)/(p2+.6); }
 #else
   vec3 pd=uP-vW; float p2=dot(pd,pd); E+=vec3(1.,.55,.2)*7.*max(dot(n,pd)/sqrt(p2),0.)/(p2+.4);
 #endif
   vec3 col=alb*E, em=vec3(0.);
   // 반사(마루·기와·옻칠의 은은한 윤기)
-  float F=.04+.6*pow(1.-max(dot(n,V),0.),5.); vec3 r=reflect(-V,n); float gl=(1.-rough); gl*=gl;
+  float F=.04;
+#ifdef GAME
+  if(nr){
+#endif
+  F=.04+.6*pow(1.-max(dot(n,V),0.),5.); vec3 r=reflect(-V,n); float gl=(1.-rough); gl*=gl;
   vec3 env=mix(vec3(.10,.17,.27),vec3(.75,.42,.18),smoothstep(-.5,.7,r.y+.35*sin(r.x*3.+vW.x*.1)));
   if(m!=3&&m!=4&&m!=5&&m!=2) col+=env*F*gl*2.2*(ao*.8+B.x*.5+.05);
   if(m==9||m==1||m==6) col+=lamp*B.x*pow(max(dot(n,normalize(V+N*1.2)),0.),24.)*.12;
+#ifdef GAME
+  }
+#endif
   if(m==3||m==4||m==13){ // 창호지: 뒤 등불이 비친다
     col*=.5; em=lamp*vec3(1.06,.84,.62)*alb*B.w*1.02+lamp*alb*.05;
     if(m==4){ vec2 c=vec2(max(1.,floor(vF.z/.27+.5)),max(1.,floor(vF.w/.3+.5))); vec2 q=vF.xy/vF.zw*c; vec2 g=(fract(q+.5)-.5)*vF.zw/c; float l=max(ln(g.x,.009),ln(g.y,.009)); em*=1.-.82*l; col*=1.-.7*l; }
@@ -100,7 +125,7 @@ const GM = W.groups.map(() => new THREE.Matrix4()), tmp = new THREE.Matrix4(), P
 const info = { inst: W.count, nb: W.nb, ns: W.ns, bld: W.nbld, ms: 0, tris: 0, lod: [] };
 function place(t) {
   W.groups.forEach((g, i) => o.groupMatrix(g, t, GM[i]));
-  fr.setFromProjectionMatrix(VP); const p = fr.planes, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, zf = 60 / cam.fov; const R0 = 32 * zf, R1 = 68 * zf, R2 = 185 * zf; info.lod = [0, 0, 0, 0];
+  fr.setFromProjectionMatrix(VP); const p = fr.planes, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, zf = 60 / cam.fov; const lq = E.lod, R0 = 32 * zf * lq, R1 = 68 * zf * lq, R2 = 185 * zf * lq; info.lod = [0, 0, 0, 0];
   const px = p.map(q => [q.normal.x, q.normal.y, q.normal.z, q.constant]);
   for (const T of types) {
     const cnt = [0, 0, 0, 0], im = T.mesh.map(m => m.instanceMatrix.array), ia = T.mesh.map(m => m.ia.array), r = T.rad;
@@ -150,10 +175,11 @@ const combM = pass(`uniform sampler2D t,tA,tD; uniform mat4 uI,uPV; uniform floa
  void main(){ float z=texture(tD,v).r; vec4 w=uI*vec4(vec3(v,z)*2.-1.,1.); w/=w.w; vec4 p=uPV*w; vec2 q=p.w>0.?(p.xy/p.w*.5+.5-v)*uB:vec2(0.); float l=length(q); if(l>.05)q*=.05/l; float h=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5; if(l<.0008){o=vec4(g(v),1.);return;} float ca=texture(t,v).a; if(ca<.02){o=vec4(g(v),1.);return;} vec3 s=vec3(0.); float sw=1e-4; for(int i=0;i<11;i++){ vec2 u=v+q*((float(i)+.5+h)/11.-.5); float k=clamp(texture(t,u).a,0.,1.); s+=g(u)*k; sw+=k; } o=vec4(mix(g(v),s/sw,clamp(ca,0.,1.)),1.); }`, { t: { value: main.texture }, tA: { value: aoA.texture }, tD: du.tD, uI: { value: IVP }, uPV: { value: PVP }, uB: { value: .34 } });
 const dnM = pass(`uniform sampler2D t; uniform vec2 uD; uniform float uF; vec3 s(vec2 p){ vec3 c=texture(t,p).rgb; if(uF>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.35,1.5,l)/(1.+l*.12); } return c; } void main(){ vec3 c=s(v)*.25; for(int i=0;i<4;i++){ float a=float(i)*1.5708; c+=s(v+vec2(cos(a),sin(a))*uD*1.9)*.0833; c+=s(v+vec2(cos(a+.785),sin(a+.785))*uD*1.5)*.1042; } o=vec4(c,1.); }`, { t: { value: null }, uD: { value: new THREE.Vector2() }, uF: { value: 0 } });
 const upM = pass(`uniform sampler2D t,u; uniform vec2 uD; uniform float uK; void main(){ vec3 c=texture(u,v).rgb*.25; for(int i=0;i<8;i++){ float a=float(i)*.7854; c+=texture(u,v+vec2(cos(a),sin(a))*uD*1.3).rgb*.09375; } o=vec4(texture(t,v).rgb+c*uK,1.); }`, { t: { value: null }, u: { value: null }, uD: { value: new THREE.Vector2() }, uK: { value: .9 } });
-const finM = pass(`uniform sampler2D t,b; uniform float uT,uE,uFd,uAs; vec3 aces(vec3 c){ c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
- void main(){ vec2 c=v-.5; float r2=dot(c*vec2(uAs/1.6,1.),c*vec2(uAs/1.6,1.)); vec3 x=vec3(texture(t,v+c*r2*.0035).r,texture(t,v).g,texture(t,v-c*r2*.0035).b); x+=texture(b,v).rgb*.105; x*=uE*(1.-r2*.62); x=mix(vec3(dot(x,vec3(.25,.65,.1))),x,1.04); x=aces(x*1.72); x=pow(x,vec3(1./2.2)); x=mix(x,x*x*(3.-2.*x),.42); x+=vec3(-.006,.0,.012)*(1.-smoothstep(0.,.4,x.g)); float g=fract(sin(dot(gl_FragCoord.xy+fract(uT)*91.,vec2(12.9898,78.233)))*43758.5453)-.5; x+=g*.018; o=vec4(x*uFd,1.); }`, { t: { value: comb.texture }, b: { value: ups[0].texture }, uT: UN.uT, uE: { value: 1 }, uFd: { value: 1 }, uAs: { value: 1 } });
+const finM = pass(`uniform sampler2D t,b; uniform float uT,uE,uFd,uAs; ` + (o.game ? `uniform vec2 uS; vec3 tx(vec2 p){ // 5번 읽는 이중삼차 확대 + 주변 대비에 맞춘 선명화
+ vec2 q=p*uS,c=floor(q-.5)+.5,f=q-c,f2=f*f,f3=f2*f,w0=f2-.5*(f3+f),w1=1.5*f3-2.5*f2+1.,w3=.5*(f3-f2),w2=1.-w0-w1-w3,g=w1+w2,m=(c+w2/g)/uS,a=(c-1.)/uS,b=(c+2.)/uS; vec3 C=texture(t,m).rgb,L=texture(t,vec2(a.x,m.y)).rgb,R=texture(t,vec2(b.x,m.y)).rgb,D=texture(t,vec2(m.x,a.y)).rgb,U=texture(t,vec2(m.x,b.y)).rgb; vec4 k=vec4(w0.x*g.y,w3.x*g.y,g.x*w0.y,g.x*w3.y); float kc=g.x*g.y; vec3 x=(C*kc+L*k.x+R*k.y+D*k.z+U*k.w)/(kc+k.x+k.y+k.z+k.w); vec3 lo=min(C,min(min(L,R),min(D,U))),hi=max(C,max(max(L,R),max(D,U))); vec3 e=x-(L+R+D+U)*.25; x+=e*.38/(1.+dot(hi,vec3(.33))); return clamp(x,lo*.9,hi*1.08); }` : '') + ` vec3 aces(vec3 c){ c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
+ void main(){ vec2 c=v-.5; float r2=dot(c*vec2(uAs/1.6,1.),c*vec2(uAs/1.6,1.)); ` + (o.game ? 'vec3 x=tx(v);' : 'vec3 x=vec3(texture(t,v+c*r2*.0035).r,texture(t,v).g,texture(t,v-c*r2*.0035).b);') + ` x+=texture(b,v).rgb*.105; x*=uE*(1.-r2*.62); x=mix(vec3(dot(x,vec3(.25,.65,.1))),x,1.04); x=aces(x*1.72); x=pow(x,vec3(1./2.2)); x=mix(x,x*x*(3.-2.*x),.42); x+=vec3(-.006,.0,.012)*(1.-smoothstep(0.,.4,x.g)); float g=fract(sin(dot(gl_FragCoord.xy+fract(uT)*91.,vec2(12.9898,78.233)))*43758.5453)-.5; x+=g*.018; o=vec4(x*uFd,1.); }`, { t: { value: comb.texture }, b: { value: ups[0].texture }, uT: UN.uT, uE: { value: 1 }, uFd: { value: 1 }, uAs: { value: 1 }, uS: { value: new THREE.Vector2(4, 4) } });
 
-function resize() { const VW = E.VW = innerWidth, VH = E.VH = innerHeight, PR = E.PR; renderer.setPixelRatio(PR); renderer.setSize(VW, VH); const w = Math.floor(VW * PR), h = Math.floor(VH * PR); main.setSize(w, h); comb.setSize(w, h); aoA.setSize(w >> 1, h >> 1); aoB.setSize(w >> 1, h >> 1); mips.forEach((m, i) => { const q = 2 << i; m.setSize(Math.max(2, Math.floor(w / q)), Math.max(2, Math.floor(h / q))); ups[i].setSize(m.width, m.height); }); }
+function resize() { const VW = E.VW = innerWidth, VH = E.VH = innerHeight, PR = E.PR; renderer.setPixelRatio(E.out || PR); renderer.setSize(VW, VH); const w = Math.floor(VW * PR), h = Math.floor(VH * PR); finM.uniforms.uS.value.set(w, h); main.setSize(w, h); comb.setSize(w, h); aoA.setSize(w >> 1, h >> 1); aoB.setSize(w >> 1, h >> 1); mips.forEach((m, i) => { const q = 2 << i; m.setSize(Math.max(2, Math.floor(w / q)), Math.max(2, Math.floor(h / q))); ups[i].setSize(m.width, m.height); }); }
 // 장면을 그리고 후처리까지 마친다. 카메라 행렬(VP/PVP/IVP)과 place() 는 부르는 쪽이 먼저 맞춘다
 function render() {
   const tv = Math.tan(cam.fov * Math.PI / 360); PU.uA.value = finM.uniforms.uAs.value = E.VW / E.VH; du.uTan.value.set(tv * cam.aspect, tv); du.uPx.value.set(1 / main.width, 1 / main.height);
