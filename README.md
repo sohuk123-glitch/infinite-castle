@@ -12,3 +12,11 @@
     npm run build    # dist/index.html
 
 `main`에 푸시하면 GitHub Actions가 GitHub Pages로 배포합니다. 저장소 Settings → Pages → Source를 **GitHub Actions**로 한 번 설정해야 합니다.
+
+## 그림자 닌자 (게임)
+
+같은 성을 무대로 한 액션 게임입니다. 빌드하면 `dist/ninja.html`이 나옵니다. 세 층을 내려가며 적을 베고, 딱따기가 울리면 성이 뒤집혀 천장이 바닥이 됩니다.
+
+- 이동 `←` `→`, 점프 `Space`(공중에서 한 번 더), 베기 `Z`, 표창 `X`, 회피 `Shift`, 그림자 베기 `C`
+- 공중에서 `↓` + `Z`는 내려찍기, 적이 칠 때 맞춰 베면 받아치기, `Esc`는 멈춤, `M`은 소리
+- `npm test`: 봇이 화면 없이 게임을 처음부터 끝까지 여러 번 해 봅니다

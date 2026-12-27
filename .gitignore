@@ -2,3 +2,5 @@ node_modules/
 dist/
 infinite-castle.html
 .DS_Store
+
+ninja.html

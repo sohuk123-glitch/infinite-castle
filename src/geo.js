@@ -138,7 +138,7 @@ export function finish(mod, quality = 1) {
 }
 
 // ---------- 부재 ----------
-function shoji(m, x, z, w, h, y0, o = {}) {
+export function shoji(m, x, z, w, h, y0, o = {}) {
   const k = .035, hw = w / 2, e = { occ: false }, kb = o.kick ?? .32;
   m.box(x - hw + k / 2, y0 + h / 2, z, k, h, .035, M.WOODL, { hi: 1, ...e }).box(x + hw - k / 2, y0 + h / 2, z, k, h, .035, M.WOODL, { hi: 2, ...e });
   m.box(x, y0 + h - k / 2, z, w, k, .035, M.WOODL, { hi: 1, ...e });
@@ -153,7 +153,7 @@ function fusuma(m, x, z, w, h, y0, o = {}) {
   for (const s of [-1, 1]) { m.box(x + s * (w / 2 - .015), y0 + h / 2, z, .03, h, .045, M.LACQ, { hi: 1, occ: false }); m.box(x, y0 + (s > 0 ? h - .015 : .015), z, w, .03, .045, M.LACQ, { hi: 1, occ: false }); }
   m.cylinder(x + (o.pull ?? 1) * (w / 2 - .11), y0 + h * .44, z + .018, .04, .034, .012, 12, M.LACQ, { axis: 'z', hi: 0, cap: 1 });
 }
-function mats(m, W, D, y = .2) {
+export function mats(m, W, D, y = .2) {
   m.box(0, y + .02, -D / 2, W - .2, .05, D - .15, M.TATAMI, { lo: 2, occ: true });
   const n = Math.round(W / 1.8), mw = (W - .2) / n, rows = Math.floor((D - .15) / .9), md = (D - .15) / rows;
   for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
@@ -163,7 +163,7 @@ function mats(m, W, D, y = .2) {
     else m.box(x, y + .02, z, mw - .006, .05, md - .006, M.TATAMI, { hi: 1 });
   }
 }
-function rail(m, W, z, y = .14) {
+export function rail(m, W, z, y = .14) {
   const n = Math.round(W / 1.2);
   for (let i = 0; i <= n; i++) m.box(-W / 2 + .05 + (W - .1) * i / n, y + .42, z, .075, .84, .075, M.WOOD, { hi: 2, occ: true, tint: 1.2 });
   m.box(0, y + .82, z, W, .07, .1, M.WOOD, { hi: 3, tint: 1.3, occ: true }).box(0, y + .56, z, W, .045, .045, M.WOOD, { hi: 1, tint: 1.2 }).box(0, y + .2, z, W, .06, .05, M.WOOD, { hi: 2, tint: 1.2, occ: true });
@@ -198,13 +198,13 @@ function shell(m, W, D, o = {}) {
   if (W > 5) m.box(0, 2.96, -.08, .12, .5, .13, M.WOOD, { hi: 2 });
   if (!o.noVer) veranda(m, W);
 }
-function andon(m, x, y, z, h = .75, I = 4.2) {
+export function andon(m, x, y, z, h = .75, I = 4.2) {
   m.box(x, y + h * .56, z, .27, h * .72, .27, M.LAMP, { occ: false }); const p = .15;
   for (const a of [-1, 1]) for (const b of [-1, 1]) m.box(x + a * p, y + h / 2, z + b * p, .022, h, .022, M.LACQ, { hi: 1, occ: false });
   for (const q of [.2, .56, .93]) for (const a of [-1, 1]) { m.box(x + a * p, y + h * q, z, .014, .018, .3, M.LACQ, { hi: 0, occ: false }); m.box(x, y + h * q, z + a * p, .3, .018, .014, M.LACQ, { hi: 0, occ: false }); }
   m.box(x, y + .03, z, .4, .05, .4, M.LACQ, { hi: 1, occ: true }); m.lamp(x, y + h * .6, z, I, .16);
 }
-function hang(m, x, y, z, I = 5, r = .2) {
+export function hang(m, x, y, z, I = 5, r = .2) {
   m.cylinder(x, y + .13, z, r, r * .62, .16, 14, M.LAMP).cylinder(x, y - .03, z, r, r, .17, 14, M.LAMP).cylinder(x, y - .19, z, r * .62, r, .16, 14, M.LAMP);
   m.box(x, y, z, r * 1.5, r * 2, r * 1.5, M.LAMP, { lo: 3, occ: false });
   m.cylinder(x, y + .235, z, r * .64, r * .64, .05, 12, M.LACQ, { hi: 1, cap: 1 }).cylinder(x, y - .29, z, r * .64, r * .64, .05, 12, M.LACQ, { hi: 1, cap: 1 });

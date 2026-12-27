@@ -15,7 +15,7 @@ void main(){ vec3 Vv=uCam-vW; float d=length(Vv); vec3 V=Vv/d, n=normalize(vN+ve
  if(k==2) c=vec3(.42,.46,.52)*(.25+.9*pow(.5+.5*dot(reflect(-V,n),uBack),3.))+uKeyC*s*2.6; else if(k==3) c+=uKeyC*s*.10; else if(k==4) c=alb*(uBackC*.55+E*.35); else c+=uKeyC*s*.02;
  float below=smoothstep(12.,-170.,vW.y-uCam.y), tr=exp(-pow(max(d-8.,0.)*.0064,1.25)); o=vec4(max(c*tr+fogc(-V)*(1.-tr),0.),uAl); }`;
 
-class Figure {
+export class Figure {
   constructor(parts, alpha) {
     let n = 0, m = 0; for (const p of parts) { p.o = n; n += (p.nu + 1) * (p.nv + 1); m += p.nu * p.nv * 6; }
     this.parts = parts; this.P = new Float32Array(n * 3); this.N = new Float32Array(n * 3); const C = new Float32Array(n * 3), U = new Float32Array(n * 2), K = this.K = new Float32Array(n * 2), I = new Uint32Array(m); let q = 0;
@@ -36,9 +36,9 @@ class Figure {
 }
 // 휘어진 길을 따라가는 관: pts() → 점 3개, r(u,v) → [옆 반지름, 앞뒤 반지름]
 const q1 = V(), q2 = V(), q3 = V(), q4 = V(), REF = V(.13, .1, 1);
-const bez = (a, b, c, t, o) => { const s = 1 - t; return o.set(a.x * s * s + b.x * 2 * s * t + c.x * t * t, a.y * s * s + b.y * 2 * s * t + c.y * t * t, a.z * s * s + b.z * 2 * s * t + c.z * t * t); };
-const tube = (pts, r, c, k = 0, nu = 14, nv = 10, extra) => ({ nu, nv, c, k, wrap: 1, f(u, v, o) { const [a, b, d] = pts(); bez(a, b, d, v, q1); bez(a, b, d, Math.min(1, v + .02), q2); bez(a, b, d, Math.max(0, v - .02), q3); q2.sub(q3).normalize(); q3.crossVectors(q2, REF).normalize(); q4.crossVectors(q3, q2); const R = r(u, v), A = u * TAU, x = Math.cos(A) * R[0], y = Math.sin(A) * R[1]; o[0] = q1.x + q3.x * x + q4.x * y; o[1] = q1.y + q3.y * x + q4.y * y; o[2] = q1.z + q3.z * x + q4.z * y; o[3] = R[2] ?? 1; if (extra) extra(u, v, o); } });
-const ball = (c, r, col, k = 1) => ({ nu: 16, nv: 12, c: col, k, wrap: 1, f(u, v, o) { const p = c(), a = u * TAU, b = v * Math.PI, s = Math.sin(b); o[0] = p.x + Math.cos(a) * s * r[0]; o[1] = p.y + Math.cos(b) * r[1]; o[2] = p.z + Math.sin(a) * s * r[2]; } });
+export const bez = (a, b, c, t, o) => { const s = 1 - t; return o.set(a.x * s * s + b.x * 2 * s * t + c.x * t * t, a.y * s * s + b.y * 2 * s * t + c.y * t * t, a.z * s * s + b.z * 2 * s * t + c.z * t * t); };
+export const tube = (pts, r, c, k = 0, nu = 14, nv = 10, extra) => ({ nu, nv, c, k, wrap: 1, f(u, v, o) { const [a, b, d] = pts(); bez(a, b, d, v, q1); bez(a, b, d, Math.min(1, v + .02), q2); bez(a, b, d, Math.max(0, v - .02), q3); q2.sub(q3).normalize(); q3.crossVectors(q2, REF).normalize(); q4.crossVectors(q3, q2); const R = r(u, v), A = u * TAU, x = Math.cos(A) * R[0], y = Math.sin(A) * R[1]; o[0] = q1.x + q3.x * x + q4.x * y; o[1] = q1.y + q3.y * x + q4.y * y; o[2] = q1.z + q3.z * x + q4.z * y; o[3] = R[2] ?? 1; if (extra) extra(u, v, o); } });
+export const ball = (c, r, col, k = 1) => ({ nu: 16, nv: 12, c: col, k, wrap: 1, f(u, v, o) { const p = c(), a = u * TAU, b = v * Math.PI, s = Math.sin(b); o[0] = p.x + Math.cos(a) * s * r[0]; o[1] = p.y + Math.cos(b) * r[1]; o[2] = p.z + Math.sin(a) * s * r[2]; } });
 const knee = (a, b, m) => m; const mid = (a, b, bend, o) => o.copy(a).add(b).multiplyScalar(.5).add(bend);
 
 // ---------- 악사: 딱따기로 성을 움직이는 이 ----------

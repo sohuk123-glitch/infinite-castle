@@ -3,6 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "끝없는 성으로 떨어지는 12초 원테이크 (Three.js, 전부 코드 생성)",
-  "scripts": { "build": "node build.mjs" },
-  "devDependencies": { "esbuild": "0.28.2", "three": "0.188.0" }
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "esbuild test/bot.js --bundle --platform=node --format=esm --outfile=dist/bot.mjs --log-level=error && node dist/bot.mjs .8 && rm dist/bot.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
 }

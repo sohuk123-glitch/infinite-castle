@@ -38,7 +38,8 @@ for (const u of DIRS) for (const n of DIRS) if (u[0] * n[0] + u[1] * n[1] + u[2]
 const UPR = ROT.filter(r => r[1][1] === 1), INV = ROT.filter(r => r[1][1] === -1), SIDE = ROT.filter(r => r[1][1] === 0);
 const pickRot = () => { const r = rnd(); return r < .46 ? pick(UPR) : r < .68 ? pick(INV) : pick(SIDE); };
 
-export function world() {
+// opt(게임용): carve(fill) 허공 추가, movers(mover, R) 움직이는 덩어리, extra(add, groups) 무대 부재
+export function world(opt = {}) {
   const inst = {}, groups = []; let count = 0;
   let bv = .5; const add = (type, r, u, n, p, o = {}) => { (inst[type] ??= []).push({ m: [r[0], r[1], r[2], 0, u[0], u[1], u[2], 0, n[0], n[1], n[2], 0, p[0], p[1], p[2], 1], g: o.g ?? -1, dr: o.dr || 0, t0: o.t0 || 0, seed: rnd(), b: bv, pw: o.pw ?? (.8 + .45 * rnd()) }); count++; };
   const V = (o, a, x, b, y, c, z) => [0, 1, 2].map(i => o[i] + a[i] * x + b[i] * y + c[i] * z);
@@ -49,6 +50,7 @@ export function world() {
   for (let y = -10; y > -206;) { const h = ri(7, 13), c = deep((y - h / 2) * U), dz = y * U < YEND ? 0 : -2; const cx = c[0] / U + ri(-3, 3), cz = c[1] / U - 5 + dz + ri(-3, 3); fill(cx - ri(9, 15), cx + ri(9, 15), y - h, y + 1, cz - ri(9, 15), Math.min(0, cz + ri(9, 14)), 1); y -= h; }
   for (let i = 0; i < 74; i++) { const y = -ri(0, 195), c = deep(y * U), a = ri(0, 3), w = ri(4, 9), h = ri(3, 8), l = ri(14, 26), cx = c[0] / U, cz = c[1] / U - 4; if (a < 2) { const x = a ? cx : cx - l; fill(x, x + l, y, y + h, cz + ri(-9, 3), cz + ri(-9, 3) + w, 1); } else fill(cx + ri(-9, 3), cx + ri(-9, 3) + w, y, y + h, cz - l, cz, 1); }
   fill(-34, 34, -206, 24, 0, 10, 0); // 뒤쪽 벽
+  opt.carve?.(fill);
   // 돌출 덩어리
   const okBump = (x, y, z, v) => v === 1 && near(x, y, z) > 4.2 && !(y > -14 && Math.abs(x) < 5 + -z * .1 && y > -8 && y < 7);
   for (let i = 0; i < 330; i++) { const y = -ri(-12, 200), c = deep(y * U), w = ri(3, 8), h = ri(2, 7), d = ri(3, 8), sx = rnd() < .5 ? -1 : 1; let x, z; if (y > -22) { x = sx * ri(8, 15); z = -ri(5, 60); } else { const a = rnd() < .5; x = c[0] / U + (a ? sx * ri(8, 14) : ri(-12, 12)); z = c[1] / U - 5 + (a ? ri(-13, 10) : sx * ri(8, 13)); } fill(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, 0, okBump); }
@@ -101,6 +103,8 @@ export function world() {
   const mover = (c, dims, R, an) => { const g = groups.length; const w = [0, 1, 2].map(i => Math.abs(R[0][i]) * dims[0] + Math.abs(R[1][i]) * dims[1] + Math.abs(R[2][i]) * dims[2]); let ext = w.map(v => v / 2 + .5); if (an.axis !== undefined) { const [p, q] = [0, 1, 2].filter(i => i !== an.axis), rr = Math.hypot(w[p], w[q]) / 2 + .4; ext[p] = ext[q] = rr; } if (an.sl) ext = ext.map((e, i) => e + Math.abs(an.sl[i]));
     fill(c[0] - ext[0], c[0] + ext[0], c[1] - ext[1], c[1] + ext[1], c[2] - ext[2], c[2] + ext[2], 3, (x, y, z) => 1); groups.push({ c: c.map(v => v * U), ...an, k: snap(an.k, groups.length) }); building(c.map(v => v * U), dims, R, { g, dr: .3 }); };
   const Q = Math.PI / 2;
+  if (opt.movers) opt.movers(mover, { UPR, INV, SIDE });
+  else {
   mover([-8, 2.5, -15], [5, 4, 4], UPR[0], { axis: 2, k: [[2.35, 1.25, Q], [4.1, .95, Q]] });
   mover([8.5, -3, -17], [5, 5, 4], UPR[1], { axis: 0, k: [[2.9, 1.3, -Q], [4.6, 1, -Q]] });
   mover([4.5, 6.5, -27], [6, 4, 6], INV[0], { axis: 1, k: [[1.9, 1.5, Q], [3.9, 1.1, Q]] });
@@ -115,10 +119,11 @@ export function world() {
   const fly = (t, ox, oz, dy, dims, R, an) => { const y = fallY(t) / U + dy, c = deep(y * U); mover([c[0] / U + ox, y, c[1] / U + oz], dims, R, an); };
   fly(6.7, -7.5, -7, 0, [5, 5, 4], SIDE[1], { axis: 1, k: [[5.3, 1.3, Q]] }); fly(7.4, 7.5, -6, 0, [5, 4, 6], UPR[1], { axis: 2, k: [[6, 1.3, -Q]] }); fly(8.1, -7, -9, 0, [6, 5, 4], INV[2], { axis: 0, k: [[6.7, 1.3, Q]] });
   fly(8.9, 8, -8, 0, [6, 6, 6], SIDE[5], { axis: 1, k: [[7.4, 1.4, Q]] }); fly(11, -10.5, -9, -6, [6, 6, 6], UPR[0], { axis: 0, k: [[8.6, 1.5, Q], [10.8, 1.3, Q]] }); fly(12, 10, -15, -18, [7, 6, 6], SIDE[3], { axis: 2, k: [[9.4, 1.6, Q], [11.4, 1.4, Q]] }); fly(12, -8, -24, -28, [8, 6, 8], UPR[2], { axis: 1, k: [[10, 1.8, Q]] });
+  }
 
   // 사람이 선 다리
   const py = fallY(8.12), ps = spine(py), pz = ps[1] - 15; const person = { y: py, z: pz, x: ps[0] + 1.5 };
-  { const j = Math.round(py / U), k = Math.floor(pz / U); fill(ps[0] / U - 13, ps[0] / U + 13, j - 1, j + 3, k - 2, k + 3, 1, (x, y, z, v) => 1); for (let i = -13; i < 13; i++) add(i % 7 === 5 ? 'X1' : 'X', [1, 0, 0], [0, 1, 0], [0, 0, 1], [ps[0] + (i + .5) * U, py, pz], { pw: 1 }); }
+  if (!opt.extra) { const j = Math.round(py / U), k = Math.floor(pz / U); fill(ps[0] / U - 13, ps[0] / U + 13, j - 1, j + 3, k - 2, k + 3, 1, (x, y, z, v) => 1); for (let i = -13; i < 13; i++) add(i % 7 === 5 ? 'X1' : 'X', [1, 0, 0], [0, 1, 0], [0, 0, 1], [ps[0] + (i + .5) * U, py, pz], { pw: 1 }); }
 
   for (let y = -200; y < -3; y++) { const c = deep((y + .5) * U), r = y * U < YEND + 60 ? 6.5 : 5; fill(c[0] / U - r, c[0] / U + r, y, y + 1, c[1] / U - r - 2, Math.min(0, c[1] / U + r), 1, (a, b, d, v) => v === 0); }
   // 채우기 --------------------------------------
@@ -149,6 +154,7 @@ export function world() {
     for (; k < len; k++) { const e = p.map((v, i) => v + out[i] * 4.5 + up[i] * 3.6), mid = p.map((v, i) => Math.floor((v + out[i] * 3 + up[i] * 3) / U)), en = e.map((v, i) => Math.floor((v + out[i] + up[i]) / U)); if (at(...mid) !== 1 || at(...en) !== 1 || near(...mid) < 1.9 || near(...en) < 1.9 || (en[1] > -9 && en[1] < 7 && Math.abs(en[0]) < 3 - en[2] * .05)) break; list.push(['Y', p]); p = e; if (k < len - 1 && rnd() < .5) { list.push(['W', p.map((v, i) => v + out[i] * 1.3)]); p = p.map((v, i) => v + out[i] * 2.6); } }
     if (k < 1) continue; for (const [ty, q] of list) add(ty, out, up, n, q); ns++;
   }
+  if (opt.extra) { opt.extra(add, groups); return { inst, groups, person, count, nb, ns, nbld: blds.length }; }
   add('N', [1, 0, 0], [0, 1, 0], [0, 0, 1], [-2.95, .95, -8.3], { pw: 1.05 }); // 악사의 무대
   // 주인공 방 · 문 · 마루
   const b = [[-1, 0, 0], [0, 1, 0], [0, 0, -1]]; add('H', ...b, [0, 0, 0], { pw: 1 });
