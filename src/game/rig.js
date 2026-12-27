@@ -20,6 +20,12 @@ const P = {
   a2: { ...B, p: [-.05, .92], l: -.20, hR: [-.12, 1.82, .14], hL: [-.08, 1.74, -.12], fR: [-.30, .1], fL: [.34, .24], s: 160 },
   a2b: { ...B, p: [.26, .62], l: .72, hR: [.78, .62, .10], hL: [.66, .66, -.08], fR: [-.56, 0], fL: [.66, 0], s: -20 },
   plunge: { ...B, p: [0, .98], l: .22, hR: [.14, .84, .08], hL: [.12, .98, -.08], fR: [-.24, .46], fL: [.20, .54], s: -90, z: 0 },
+  up0: { ...B, p: [.05, .56], l: .70, hR: [-.20, .34, .16], hL: [.22, .80, -.3], fR: [-.46, 0], fL: [.46, 0], s: 215 },
+  up1: { ...B, p: [.04, .98], l: -.22, hR: [.34, 1.92, .10], hL: [-.34, .92, -.3], fR: [-.22, .02], fL: [.26, .44], s: 82, z: 0 },
+  spin: { ...B, p: [.04, .74], l: .30, hR: [.78, 1.00, .10], hL: [-.60, 1.06, -.2], fR: [-.42, 0], fL: [.40, 0], s: 0, z: .1 },
+  sheath: { ...B, p: [0, .72], l: .34, hR: [-.06, .92, .26], hL: [-.16, .86, .14], fR: [-.46, 0], fL: [.40, 0], s: 190, z: .1 },
+  proud: { ...B, p: [0, .90], l: -.02, hR: [.36, 1.02, .28], hL: [-.06, .92, -.24], fR: [-.16, 0], fL: [.18, 0], s: -40, z: .3 },
+  roar: { ...B, p: [0, .84], l: -.38, hR: [.10, 1.30, .72], hL: [.10, 1.30, -.72], fR: [-.36, 0], fL: [.36, 0], s: 60, z: .8 },
   throw: { ...B, p: [.05, .80], l: .34, hR: [-.24, .9, .3], hL: [.62, 1.20, -.06], fR: [-.36, 0], fL: [.38, 0], s: 200 },
   special: { ...B, p: [0, .60], l: .55, hR: [-.20, .74, -.16], hL: [-.10, .80, -.18], fR: [-.50, 0], fL: [.42, 0], s: 185, z: -.1 },
   hurt: { ...B, p: [-.08, .82], l: -.42, hR: [.36, 1.12, .34], hL: [.38, 1.20, -.3], fR: [-.10, 0], fL: [.36, .1], s: 100 },
@@ -47,17 +53,18 @@ export function pose(e, sim) {
   const t = e.t, sp = cl(Math.abs(e.vx) / 8);
   if (e.player) {
     if (sim.mode === 'fall') return [P.fall, 0, 8]; if (e.st === 'dead') return [P.kneel, 0, 8];
-    if (e.st === 'atk') { const [a, b] = [['a0', 'a0b'], ['a1', 'a1b'], ['a2', 'a2b']][e.n], q = e.n === 2 ? .10 : .05; return [t < q ? P[a] : blend(P[a], P[b], ease((t - q) / .10)), 0, 60]; }
-    if (e.st === 'dash') return [P.dash, 0, 45]; if (e.st === 'plunge') return [P.plunge, 0, 40]; if (e.st === 'sp') return [t < .28 ? P.special : P.a2b, 0, 40]; if (e.st === 'hurt') return [t < 0 ? P.kneel : P.hurt, 0, 26];
+    if (e.st === 'atk') { const [a, b] = [['a0', 'a0b'], ['a1', 'a1b'], ['a0', 'spin'], ['coil', 'stab'], ['a2', 'a2b'], ['a1', 'a1b'], ['a0', 'a0b'], ['a2', 'a2b'], ['up0', 'up1'], ['stab', 'stab'], ['a1', 'a1b']][e.n], q = [.04, .04, .04, .05, .13, .04, .04, .10, .05, 0, .05][e.n]; return [t < q ? P[a] : blend(P[a], P[b], ease((t - q) / .10)), 0, 60]; }
+    if (e.st === 'dash') return [P.dash, 0, 45]; if (e.st === 'plunge') return [P.plunge, 0, 40]; if (e.st === 'sp') return [t < .30 ? P.special : e.k < e.list.length ? P.stab : P.sheath, 0, 40]; if (e.st === 'hurt') return [t < 0 ? P.kneel : P.hurt, 0, 26];
     if (e.throwT > 0) return [P.throw, 0, 45]; if (e.spin > 0) return [P.tuck, 0, 30]; if (!e.g) return [e.vy > 0 ? P.up : P.down, 0, 16];
+    if (e.flo > 0 && sp < .12) return [{ ...P.proud, s: e.flo > .55 ? -40 + (1.35 - e.flo) * 1350 : -40, hR: e.flo > .55 ? [.42, 1.22, .34] : P.proud.hR }, 0, 40];
     return [sp > .12 ? run(e.ph, Math.min(1, .35 + sp), blend(P.ninja, NRUN, sp)) : { ...P.ninja, p: [0, .78 + .012 * Math.sin(sim.t * 3)] }, 0, 22];
   }
   if (e.st === 'dead') return [P.hurt, 0, 20]; if (e.st === 'hurt') return [P.hurt, 0, 34]; if (e.st === 'stun') return [P.stun, 0, 14]; if (e.st === 'spawn') return [e.k === 'boss' ? P.lord : P.kneel, 0, 20];
   if (e.k === 'boss') {
-    const W = { cut: 'coil', shot: 'fan', leap: 'coil', clap: 'call', call: 'call' }, A = { cut: 'stab', shot: 'bowlb', clap: 'stun', call: 'call' };
-    if (e.st === 'wind') return [P[W[e.mv]], 0, 14]; if (e.st === 'hang') return [P.raise, 0, 30]; if (e.st === 'dive') return [P.plunge, 0, 40]; if (e.st === 'act') return [P[A[e.mv]] || P.lord, 0, 45]; if (e.st === 'rec') return [e.mv === 'leap' ? P.kneel : e.mv === 'cut' ? P.chop : P.lord, 0, 10]; return [sp > .1 ? run(e.ph, .45, P.lord) : P.lord, 0, 9];
+    const W = { cut: 'coil', shot: 'fan', leap: 'coil', clap: 'call', call: 'call', iai: 'special', rain: 'call' }, A = { cut: 'stab', shot: 'bowlb', clap: 'stun', call: 'call' };
+    if (e.st === 'wind') return [P[W[e.mv]], 0, 14]; if (e.st === 'hang') return [P.raise, 0, 30]; if (e.st === 'dive') return [P.plunge, 0, 40]; if (e.st === 'act') return [P[A[e.mv]] || P.lord, 0, 45]; if (e.st === 'rec') return [e.mv === 'roar' ? P.roar : e.mv === 'iai' ? P.sheath : e.mv === 'leap' ? P.kneel : e.mv === 'cut' ? P.chop : P.lord, 0, 10]; return [sp > .1 ? run(e.ph, .45, P.lord) : P.lord, 0, 9];
   }
-  const w = { blade: ['raise', 'chop'], heavy: ['raise', 'chop'], shade: ['coil', 'stab'], lamp: ['bowl', 'bowlb'] }[e.k];
+  const w = { blade: ['raise', 'chop'], heavy: ['raise', 'chop'], shade: ['coil', 'stab'], spear: ['coil', 'stab'], lamp: ['bowl', 'bowlb'] }[e.k];
   if (e.st === 'wind') return [P[w[0]], 0, 13]; if (e.st === 'act') return [P[w[1]], 0, 50]; if (e.st === 'rec') return [blend(P[w[1]], P.stand, cl(t * 1.5 - .4)), 0, 20];
   const b = e.k === 'shade' ? P.ninja : WALK; return [sp > .05 ? run(e.ph, Math.min(1, .5 + sp * .6), b) : { ...b, p: [0, b.p[1] + .012 * Math.sin(sim.t * 2.4 + e.id)] }, 0, 12];
 }
@@ -66,10 +73,12 @@ export function pose(e, sim) {
 const LOOK = {
   ninja: { cloth: [.060, .080, .165], dark: [.025, .03, .06], trim: [.60, .07, .04], skin: [.56, .38, .27], w: 1, blade: .86, rim: [.55, .85, 1.25] },
   blade: { cloth: [.36, .30, .23], dark: [.12, .09, .08], trim: [.34, .10, .05], w: 1.05, blade: .92, skirt: .62, mask: 1, rim: [1.2, .55, .25] },
+  spear: { cloth: [.10, .20, .18], dark: [.04, .06, .06], trim: [.55, .38, .14], w: 1.05, blade: .3, pole: 1.35, skirt: .55, mask: 1, rim: [.9, .85, .40] },
   lamp: { cloth: [.36, .18, .05], dark: [.10, .07, .06], trim: [.60, .40, .14], w: 1.0, skirt: .72, hat: 1, mask: 1, rim: [1.3, .70, .25] },
   shade: { cloth: [.10, .05, .09], dark: [.05, .035, .06], trim: [.45, .06, .16], w: .92, blade: .52, twin: 1, mask: 2, tail: 1, rim: [1.2, .35, .55] },
   heavy: { cloth: [.19, .10, .07], dark: [.07, .055, .055], trim: [.50, .34, .12], w: 1.5, mallet: 1, skirt: .60, plate: 1, mask: 1, rim: [1.2, .60, .28] },
-  boss: { cloth: [.40, .36, .31], dark: [.055, .04, .05], trim: [.48, .035, .03], w: 1.12, blade: 1.55, skirt: .95, long: 1, mask: 3, hair: 1, crown: 1, rim: [1.3, .42, .22] },
+  boss: { cloth: [.40, .36, .31], dark: [.055, .04, .05], trim: [.48, .035, .03], w: 1.12, blade: 1.55, skirt: .95, long: 1, mask: 3, hair: 1, crown: 1, plate: 1, rim: [1.3, .62, .30] },
+  boss2: { cloth: [.13, .018, .022], dark: [.02, .012, .016], trim: [.95, .42, .10], w: 1.16, blade: 1.75, skirt: 1.0, long: 1, mask: 4, hair: 2, crown: 1, plate: 1, rim: [1.9, .38, .14] },
 };
 const LEG = .47, ARM = .33;
 function ik(a, b, l, bend, o) { // 두 마디 관절: a 에서 b 까지, 접히는 쪽 bend(±x)
@@ -93,38 +102,51 @@ export function person(kind) {
     const A = u * TAU, cx = Math.cos(A), cz = Math.sin(A), r = mix(.15 * W, (L.long ? .40 : .27) * W, v ** .8) * (1 + .08 * Math.sin(A * 7) * v), len = L.skirt * v, fx = cx > 0 ? Math.max(S.fR.x, S.fL.x) - S.pel.x : Math.min(S.fR.x, S.fL.x) - S.pel.x, st = Math.abs(fx) * Math.abs(cx) * .55 * v;
     o[0] = S.pel.x + cx * r + Math.sign(cx) * Math.max(0, st - .1) + S.w.x * v * v * .55 + sway(u, v, 1.5); o[1] = Math.max(.02, S.pel.y + .05 - len * (1 - .25 * Math.min(1, Math.abs(S.w.x))) + (S.w.y > 0 ? S.w.y * v * v * .4 : 0)); o[2] = S.pel.z + cz * r * .85; o[3] = .74 + .26 * Math.sin(A * 7); } });
   if (kind === 'ninja') parts.push(
+    // 푸른 눈빛, 어깨 덮개, 높이 묶은 머리, 등의 칼집과 팔목 보호대
+    ...[1, -1].map(q => ball(() => a3.copy(S.hea).addScaledVector(S.fw, .106).addScaledVector(S.dir, .022).addScaledVector(Z, q * .040), [.016, .010, .020], [1.2, 3.0, 5.5], 4)),
+    ...['R', 'L'].map(s => ({ nu: 10, nv: 6, k: 3, c: (u, v) => v > .84 ? [.62, .42, .16] : Math.floor(v * 6) % 2 ? [.05, .06, .12] : [.09, .11, .20], f(u, v, o) { const a = (u - .5) * 2.7, r = mix(.07, .155, v), q = s === 'R' ? 1 : -1, c = S['s' + s]; o[0] = c.x + Math.sin(a) * r; o[1] = c.y + .095 - .19 * v; o[2] = c.z + q * (Math.cos(a) * r * .75 + .01); } })),
+    { nu: 8, nv: 12, wrap: 1, k: 3, c: [.05, .055, .09], f(u, v, o) { const A = u * TAU, r = .042 * Math.sin(Math.min(1, v + .16) * Math.PI) + .004; o[0] = S.hea.x - .085 - v * .30 + S.w.x * v * .30 + Math.cos(A) * r * .7; o[1] = S.hea.y + .10 + .10 * Math.sin(v * 2.4) - v * .20 + S.w.y * v * .2 + Math.sin(S.t * 8 + v * 4) * .03 * v + Math.sin(A) * r; o[2] = S.hea.z + Math.cos(A) * r; } },
+    ...['R', 'L'].map(s => tube(() => [a3.copy(S['e' + s]).lerp(S['h' + s], .30), a4.copy(S['e' + s]).lerp(S['h' + s], .55), a5.copy(S['e' + s]).lerp(S['h' + s], .80)], (u, v) => [.062 - .008 * v, .062 - .008 * v], (u, v) => v < .15 || v > .85 ? [.62, .42, .16] : [.07, .08, .13], 3, 9, 6)),
     ball(() => S.hea, [.108, .125, .102], L.cloth, 0), ball(() => a3.copy(S.hea).addScaledVector(S.fw, .032).addScaledVector(S.dir, .022), [.088, .034, .088], L.skin, 1), ball(() => a3.copy(S.hea).addScaledVector(S.fw, .034).addScaledVector(S.dir, -.052), [.092, .052, .088], L.dark, 0),
     tube(() => [a3.copy(S.hea).addScaledVector(S.dir, .05), a4.copy(S.hea).addScaledVector(S.dir, .066), a5.copy(S.hea).addScaledVector(S.dir, .084)], () => [.106, .111], L.trim, 0, 14, 2),
     { nu: 12, nv: 6, wrap: 1, k: 0, c: L.trim, f(u, v, o) { const A = u * TAU, Q = v * TAU, r = .055; o[0] = S.nk.x + Math.cos(A) * (.095 + Math.cos(Q) * r); o[1] = S.nk.y + Math.sin(Q) * r; o[2] = S.nk.z + Math.sin(A) * (.10 + Math.cos(Q) * r); o[3] = .75 + .25 * Math.sin(Q); } },
     tube(() => [a3.copy(S.pel).add(a4.set(-.10, .06, .13)), a5.copy(S.pel).add(a6.set(-.28, 0, .15)), a4.copy(S.pel).add(a2.set(-.60, -.10, .17))], () => [.024, .018], [.06, .03, .03], 3, 8, 4));
-  if (L.mask) { const gl = L.mask === 3 ? [.92, .88, .80] : L.mask === 2 ? [.62, .10, .14] : [.86, .74, .54]; parts.push(ball(() => S.hea, [.105, .125, .10], L.dark, 3), { nu: 10, nv: 8, k: 4, c: (u, v) => (Math.abs(v - .42) < .07 && Math.abs(Math.abs(u - .5) - .19) < .10) || (L.mask === 3 && Math.abs(u - .5) < .06 && v < .34) ? [.05, .01, .01] : gl, f(u, v, o) { const a = (u - .5) * 2.5, y = (.5 - v) * .27, r = .122 * Math.sqrt(1 - Math.min(.8, (y / .19) ** 2)); a3.copy(S.hea).addScaledVector(S.fw, Math.cos(a) * r + .006).addScaledVector(S.dir, y).addScaledVector(Z, Math.sin(a) * r * .9); o[0] = a3.x; o[1] = a3.y; o[2] = a3.z; } }); }
+  if (L.mask) { const gl = L.mask >= 3 ? [.92, .88, .80] : L.mask === 2 ? [.62, .10, .14] : [.86, .74, .54]; parts.push(ball(() => S.hea, [.105, .125, .10], L.dark, 3), { nu: 10, nv: 8, k: 4, c: (u, v) => L.mask === 4 && u + Math.sin(v * 19) * .07 > .52 ? (Math.abs(v - .42) < .09 && Math.abs(u - .69) < .13 ? [7, 1.3, .25] : [.03, .005, .005]) : (Math.abs(v - .42) < .07 && Math.abs(Math.abs(u - .5) - .19) < .10) || (L.mask === 3 && Math.abs(u - .5) < .06 && v < .34) ? [.05, .01, .01] : gl, f(u, v, o) { const a = (u - .5) * 2.5, y = (.5 - v) * .27, r = .122 * Math.sqrt(1 - Math.min(.8, (y / .19) ** 2)); a3.copy(S.hea).addScaledVector(S.fw, Math.cos(a) * r + .006).addScaledVector(S.dir, y).addScaledVector(Z, Math.sin(a) * r * .9); o[0] = a3.x; o[1] = a3.y; o[2] = a3.z; } }); }
   if (L.hat) parts.push({ nu: 22, nv: 6, wrap: 1, k: 3, c: [.34, .22, .10], f(u, v, o) { const A = u * TAU, r = mix(.33, .02, v); o[0] = S.hea.x + Math.cos(A) * r; o[1] = S.hea.y + .05 + .19 * v ** .9 - Math.cos(A) * r * .15; o[2] = S.hea.z + Math.sin(A) * r; } }, { nu: 8, nv: 8, wrap: 1, k: 4, c: [1.9, .95, .34], f(u, v, o) { const A = u * TAU, y = v * 2 - 1, r = .13 * Math.sqrt(Math.max(0, 1 - y * y * .8)) * (v === 0 || v === 1 ? 0 : 1); o[0] = S.hR.x + Math.cos(A) * r; o[1] = S.hR.y - .24 + y * .15; o[2] = S.hR.z + Math.sin(A) * r; } });
   if (L.plate) for (const s of ['R', 'L']) parts.push({ nu: 10, nv: 5, k: 3, c: (u, v) => v > .8 || (v > .3 && v < .5) ? L.trim : L.dark, f(u, v, o) { const a = (u - .5) * 2.6, r = mix(.16, .25, v), q = s === 'R' ? 1 : -1, c = S['s' + s]; o[0] = c.x + Math.sin(a) * r; o[1] = c.y + .13 - .32 * v; o[2] = c.z + q * (Math.cos(a) * r * .8); } });
-  if (L.hair) parts.push({ nu: 12, nv: 14, k: 3, c: [.93, .91, .88], f(u, v, o) { const a = (u - .5) * 3.4, r = mix(.115, .20, v), q = v * v; o[0] = S.hea.x - Math.cos(a) * r + .02 + S.w.x * q * .9 + Math.sin(S.t * 5 + v * 5 + u * 6) * .04 * v; o[1] = S.hea.y + .125 * (1 - v) ** .5 - v * 1.05 * (1 - .4 * Math.min(1, Math.abs(S.w.x))) + S.w.y * q * .25 + .02; o[2] = S.hea.z + Math.sin(a) * r; o[3] = .75 + .25 * Math.sin(u * 40); } });
+  if (L.hair) parts.push({ nu: 12, nv: 14, k: 3, c: L.hair > 1 ? (u, v) => [mix(.80, .55, v), mix(.76, .06, v), mix(.72, .03, v)] : [.93, .91, .88], f(u, v, o) { const a = (u - .5) * 3.4, r = mix(.115, .20, v), q = v * v; o[0] = S.hea.x - Math.cos(a) * r + .02 + S.w.x * q * .9 + Math.sin(S.t * 5 + v * 5 + u * 6) * .04 * v; o[1] = S.hea.y + .125 * (1 - v) ** .5 - v * 1.05 * (1 - .4 * Math.min(1, Math.abs(S.w.x))) + S.w.y * q * .25 + .02; o[2] = S.hea.z + Math.sin(a) * r; o[3] = .75 + .25 * Math.sin(u * 40); } });
   if (L.tail) parts.push({ nu: 4, nv: 12, k: 0, c: L.trim, f(u, v, o) { o[0] = S.nk.x - .08 + S.w.x * v * .9 - v * .25; o[1] = S.nk.y - v * .35 + Math.sin(v * 6 - S.t * 12) * .08 * v; o[2] = S.nk.z + (u - .5) * .15; } });
   if (L.crown) for (const q of [-1, 0, 1]) parts.push(tube(() => [a3.copy(S.hea).addScaledVector(S.dir, .10).addScaledVector(Z, q * .06), a4.copy(S.hea).addScaledVector(S.dir, .22).addScaledVector(Z, q * .15), a5.copy(S.hea).addScaledVector(S.dir, .38 - .08 * q * q).addScaledVector(Z, q * .22)], (u, v) => [.018 * (1 - v * .9), .018 * (1 - v * .9)], [.75, .50, .16], 3, 6, 5));
   // 무기
   const sword = (h, d, len) => [{ nu: 4, nv: 10, c: [.5, .5, .5], k: 2, wrap: 1, f(u, v, o) { const D = S[d], H = S[h], A = u * TAU, w = v > .95 ? .002 : .024 * (len > 1.2 ? 1.4 : 1), l = .08 + v * len, cv = -.05 * v * v * len; a3.crossVectors(D, Z).normalize(); o[0] = H.x + D.x * l + a3.x * (Math.cos(A) * w + cv); o[1] = H.y + D.y * l + a3.y * (Math.cos(A) * w + cv); o[2] = H.z + D.z * l + Math.sin(A) * .007; } }, tube(() => [a3.copy(S[h]).addScaledVector(S[d], -.15), S[h], a4.copy(S[h]).addScaledVector(S[d], .09)], (u, v) => v > .9 ? [.048, .048] : [.019, .019], v => L.trim, 3, 6, 5)];
-  if (L.blade) parts.push(...sword('hR', 'sw', L.blade)); if (L.twin) parts.push(...sword('hL', 'sw2', L.blade));
+  if (L.pole) parts.push(tube(() => [a3.copy(S.hR).addScaledVector(S.sw, -.95), S.hR, a4.copy(S.hR).addScaledVector(S.sw, L.pole)], () => [.022, .022], [.30, .13, .06], 3, 6, 4), { nu: 4, nv: 5, wrap: 1, k: 2, c: [.5, .5, .5], f(u, v, o) { const A = u * TAU, w = .055 * Math.sin(Math.min(1, v * .85 + .15) * Math.PI) + .002; a3.crossVectors(S.sw, Z).normalize(); a4.copy(S.hR).addScaledVector(S.sw, L.pole + v * .42); o[0] = a4.x + a3.x * Math.cos(A) * w; o[1] = a4.y + a3.y * Math.cos(A) * w; o[2] = a4.z + Math.sin(A) * .012; } }); else if (L.blade) parts.push(...sword('hR', 'sw', L.blade)); if (L.twin) parts.push(...sword('hL', 'sw2', L.blade));
   if (L.mallet) parts.push(tube(() => [a3.copy(S.hR).addScaledVector(S.sw, -.4), S.hR, a4.copy(S.hR).addScaledVector(S.sw, 1.0)], () => [.03, .03], [.26, .14, .07], 3, 6, 4), { nu: 12, nv: 7, wrap: 1, k: 3, c: (u, v) => v < .2 || v > .8 ? L.trim : [.24, .13, .07], f(u, v, o) { const A = u * TAU, q = [0, 1, 1, 1, 1, 1, 1, 0][Math.round(v * 7)] * .21; a3.crossVectors(S.sw, Z).normalize(); a4.copy(S.hR).addScaledVector(S.sw, 1.0 + Math.cos(A) * q).addScaledVector(a3, (cl((v * 7 - 1) / 5) - .5) * .66); o[0] = a4.x; o[1] = a4.y; o[2] = a4.z + Math.sin(A) * q; } });
   const fig = new Figure(parts, 0), cur = structuredClone(P.stand), M = new THREE.Matrix4(), R = new THREE.Matrix4(); let yaw = null, spin = 0; fig.S = S; fig.kind = kind;
-  const size = { heavy: 1.24, boss: 1.27, shade: .97 }[kind] || 1; fig.reset = () => { yaw = null; };
+  const size = { heavy: 1.24, boss: 1.47, boss2: 1.52, shade: .97 }[kind] || 1; fig.reset = () => { yaw = null; };
   // roll: 뒤집힘(0~π), dt 는 실제 흐른 시간
   fig.update = (e, sim, dt, t, roll) => {
-    S.t = t + (e.seed || 0) * 9; const [tp, , rate] = pose(e, sim), k = 1 - Math.exp(-dt * rate); for (const q in B) if (Array.isArray(tp[q])) tp[q].forEach((v, i) => { cur[q][i] += (v - cur[q][i]) * k; }); else { let d = tp[q] - cur[q]; if (q === 's') d = ((d + 540) % 360) - 180; cur[q] += d * k; }
+    S.t = t + (e.seed || 0) * 9; if (e.flo > 0) e.flo -= dt; const [tp, , rate] = pose(e, sim), k = 1 - Math.exp(-dt * rate); for (const q in B) if (Array.isArray(tp[q])) tp[q].forEach((v, i) => { cur[q][i] += (v - cur[q][i]) * k; }); else { let d = tp[q] - cur[q]; if (q === 's') d = ((d + 540) % 360) - 180; cur[q] += d * k; }
     const c = cur, G = sim.G; S.pel.set(c.p[0], c.p[1], 0); S.dir.set(Math.sin(c.l), Math.cos(c.l), 0); S.fw.set(Math.cos(c.l), -Math.sin(c.l), 0); S.che.copy(S.pel).addScaledVector(S.dir, .44); const nl = c.l * .45; S.nk.copy(S.che).addScaledVector(S.dir, .13); S.hea.copy(S.nk).add(a1.set(Math.sin(nl) * .15 + .025, Math.cos(nl) * .15, 0)); S.dir.lerp(a1.set(Math.sin(nl), Math.cos(nl), 0), .0);
     for (const [s, z] of [['R', 1], ['L', -1]]) { S['s' + s].copy(S.che).add(a1.set(0, .03, z * .19 * W)); S['h' + s].set(...c['h' + s]); S['h' + s].x += c.p[0]; ik(S['s' + s], S['h' + s], ARM, -1, S['e' + s]); S['hp' + s].copy(S.pel).add(a1.set(0, -.02, z * .09 * W)); S['f' + s].set(c['f' + s][0], c['f' + s][1] + .04, z * .10 * W); ik(S['hp' + s], S['f' + s], LEG, 1, S['k' + s]); }
     const sa = c.s * Math.PI / 180; S.sw.set(Math.cos(sa), Math.sin(sa), c.z * .5).normalize(); S.sw2.copy(S.sw); S.sw2.z *= -1;
     // 바람: 움직임의 반대로 옷이 밀린다
     const wx = cl(-e.vx * e.f / 11, -1.1, 1.1), wy = cl(-e.vy / 16, -.8, 1.4), kw = 1 - Math.exp(-dt * 9); S.w.x += (wx - S.w.x) * kw; S.w.y += (wy - S.w.y) * kw;
     // 좌우 돌아서기: 앞을 카메라 쪽으로 조금 연다
-    const face = e.f * G > 0 ? -.42 : Math.PI + .42; if (yaw === null) yaw = face; yaw += (face - yaw) * (1 - Math.exp(-dt * 20));
+    const tw = e.k === 'boss' && (e.st === 'spawn' || e.st === 'rec' && e.mv === 'roar') ? 1.08 : .42, face = e.f * G > 0 ? -tw : Math.PI + tw; if (yaw === null) yaw = face; yaw += (face - yaw) * (1 - Math.exp(-dt * 20));
     if (e.spin > 0) { spin += dt * 15; if (spin > TAU || e.g || e.st !== 'free') { spin = 0; e.spin = 0; } } else spin = 0;
-    const H = e.h / 2, lie = e.st === 'dead' && !e.player ? cl(e.t / .4) * 1.2 : 0, cy = e.y + G * H, s = size; M.makeRotationZ(roll); R.makeRotationY(yaw); M.multiply(R); if (spin || lie) { R.makeRotationZ(-spin + lie); M.multiply(R); } R.makeTranslation(0, -H, 0); M.multiply(R); M.scale(a1.set(s, s, s)); a1.setFromMatrixPosition(M); M.setPosition(a1.x + e.x, a1.y + cy, a1.z + sim.ZP); fig.mesh.matrix.copy(M);
+    const H = e.h / 2, lie = e.st === 'dead' && !e.player ? cl(e.t / .4) * 1.2 : 0, cy = e.y + G * H, s = size; M.makeRotationZ(roll); R.makeRotationY(yaw + (e.player && e.st === 'atk' && e.n === 2 ? ease(e.t / .24) * TAU : 0)); M.multiply(R); if (spin || lie) { R.makeRotationZ(-spin + lie); M.multiply(R); } R.makeTranslation(0, -H, 0); M.multiply(R); M.scale(a1.set(s, s, s)); a1.setFromMatrixPosition(M); M.setPosition(a1.x + e.x + (e.jx || 0), a1.y + cy, a1.z + sim.ZP); fig.mesh.matrix.copy(M);
     const u = fig.u, cs = Math.cos(sim.roll || 0); u.uKey.value.set(-.35, .62 * cs, .70).normalize(); u.uBack.value.set(.45, .55 * cs, -.70).normalize(); const fl = e.flash > 0 ? 5 : 1; u.uKeyC.value.set(1.35, .92, .60).multiplyScalar(.62 * fl); u.uBackC.value.set(...L.rim).multiplyScalar(1.45 * fl); fig.weave();
   };
   fig.hand = (o, l = 0) => o.copy(S.hR).addScaledVector(S.sw, l).applyMatrix4(fig.mesh.matrix); fig.neck = o => o.set(S.nk.x - .09, S.nk.y, 0).applyMatrix4(fig.mesh.matrix); fig.head = o => o.copy(S.hea).applyMatrix4(fig.mesh.matrix);
   return fig;
+}
+// 잔상: 지나간 자세를 빛으로 남긴다
+export function ghosts(scene, uCam, n = 10) {
+  const mat = () => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uCam, uC: { value: V() } }, vertexShader: 'out vec3 w,n; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; n=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: 'precision highp float; in vec3 w,n; uniform vec3 uCam,uC; out vec4 o; void main(){ float r=1.-abs(dot(normalize(n+vec3(1e-5)),normalize(uCam-w))); o=vec4(uC*(.10+r*r*.9),0.); }' });
+  const pools = new Map(), all = []; const make = fig => { const g = new THREE.BufferGeometry(), s = fig.mesh.geometry; g.setIndex(s.index); for (const k of ['position', 'normal']) { const b = s.attributes[k].clone(); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); } const m = new THREE.Mesh(g, mat()); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 7; m.visible = false; scene.add(m); const q = { m, life: 0, max: 1, c: V() }; all.push(q); return q; };
+  return { all, prepare(fig) { if (!pools.has(fig)) pools.set(fig, { i: 0, l: Array.from({ length: n }, () => make(fig)) }); },
+    snap(fig, c, life = .28) { this.prepare(fig); const P = pools.get(fig), q = P.l[P.i++ % n], a = q.m.geometry.attributes; a.position.array.set(fig.P); a.normal.array.set(fig.N); a.position.needsUpdate = a.normal.needsUpdate = true; q.m.matrix.copy(fig.mesh.matrix); q.life = q.max = life; q.c.set(...c); },
+    tick(dt) { for (const q of all) { q.life -= dt; q.m.visible = q.life > 0; if (q.life > 0) q.m.material.uniforms.uC.value.copy(q.c).multiplyScalar((q.life / q.max) ** 1.4); } }, clear() { for (const q of all) { q.life = 0; q.m.visible = false; } } };
 }
 // 목도리: 세계 좌표에서 사슬로 흔들리는 천 두 가닥
 export function scarf() {

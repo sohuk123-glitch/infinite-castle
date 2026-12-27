@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BEATS, fallY, spine, sm } from './world.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t;
 const VS = `in vec3 aC; in vec2 aK; in vec2 aU; out vec3 vW,vN,vC; out vec2 vK,vU; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=aC; vK=aK; vU=aU; gl_Position=projectionMatrix*viewMatrix*w; }`;
-const FS = `precision highp float; in vec3 vW,vN,vC; in vec2 vK,vU; uniform vec3 uCam,uKey,uKeyC,uBack,uBackC; uniform float uAl,uT; out vec4 o;
+const FS = `precision highp float; in vec3 vW,vN,vC; in vec2 vK,vU; uniform vec3 uCam,uKey,uKeyC,uBack,uBackC; uniform vec3 uGl; uniform float uAl,uT; out vec4 o;
 vec3 fogc(vec3 vd){ vec3 f=mix(vec3(.265,.155,.078),vec3(.055,.112,.185),smoothstep(.10,-.60,vd.y)); return f*(1.+.35*exp(-abs(vd.y+.05)*5.)); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
 void main(){ vec3 Vv=uCam-vW; float d=length(Vv); vec3 V=Vv/d, n=normalize(vN+vec3(1e-5)); if(dot(n,V)<0.) n=-n; int k=int(vK.x+.5);
@@ -12,7 +12,7 @@ void main(){ vec3 Vv=uCam-vW; float d=length(Vv); vec3 V=Vv/d, n=normalize(vN+ve
  vec3 E=uKeyC*kd+uBackC*bd+vec3(.13,.17,.24)*(.6-.4*n.y)+vec3(.12,.08,.05);
  vec3 c=alb*E*a+(alb*.55+.10)*uBackC*rim*.55*(.4+.6*a);
  vec3 H=normalize(uKey+V); float s=pow(max(dot(n,H),0.),k==2?60.:k==3?26.:14.);
- if(k==2) c=vec3(.42,.46,.52)*(.25+.9*pow(.5+.5*dot(reflect(-V,n),uBack),3.))+uKeyC*s*2.6; else if(k==3) c+=uKeyC*s*.10; else if(k==4) c=alb*(uBackC*.55+E*.35); else c+=uKeyC*s*.02;
+ if(k==2) c=vec3(.42,.46,.52)*(.25+.9*pow(.5+.5*dot(reflect(-V,n),uBack),3.))+uKeyC*s*2.6+uGl; else if(k==3) c+=uKeyC*s*.10; else if(k==4) c=alb*(uBackC*.55+E*.35); else c+=uKeyC*s*.02;
  float below=smoothstep(12.,-170.,vW.y-uCam.y), tr=exp(-pow(max(d-8.,0.)*.0064,1.25)); o=vec4(max(c*tr+fogc(-V)*(1.-tr),0.),uAl); }`;
 
 export class Figure {
@@ -21,7 +21,7 @@ export class Figure {
     this.parts = parts; this.P = new Float32Array(n * 3); this.N = new Float32Array(n * 3); const C = new Float32Array(n * 3), U = new Float32Array(n * 2), K = this.K = new Float32Array(n * 2), I = new Uint32Array(m); let q = 0;
     for (const p of parts) for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) { const k = p.o + j * (p.nu + 1) + i, c = typeof p.c === 'function' ? p.c(i / p.nu, j / p.nv) : p.c; C.set(c, k * 3); U[k * 2] = i / p.nu; U[k * 2 + 1] = j / p.nv; K[k * 2] = p.k || 0; if (i < p.nu && j < p.nv) { const l = k + p.nu + 1; I[q++] = k; I[q++] = k + 1; I[q++] = l; I[q++] = k + 1; I[q++] = l + 1; I[q++] = l; } }
     const g = new THREE.BufferGeometry(); const at = (nm, a, s, dyn) => { const b = new THREE.BufferAttribute(a, s); if (dyn) b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(nm, b); }; at('position', this.P, 3, 1); at('normal', this.N, 3, 1); at('aC', C, 3); at('aK', K, 2, 1); at('aU', U, 2); g.setIndex(new THREE.BufferAttribute(I, 1));
-    this.u = { uCam: { value: null }, uT: { value: 0 }, uAl: { value: alpha }, uKey: { value: V(0, 1, 0) }, uKeyC: { value: V() }, uBack: { value: V(0, 0, 1) }, uBackC: { value: V() } };
+    this.u = { uCam: { value: null }, uT: { value: 0 }, uAl: { value: alpha }, uKey: { value: V(0, 1, 0) }, uKeyC: { value: V() }, uBack: { value: V(0, 0, 1) }, uBackC: { value: V() }, uGl: { value: V() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, uniforms: this.u, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 3;
   }
   weave() {
