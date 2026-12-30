@@ -2,7 +2,7 @@
 import { Sim, FOE } from '../src/game/sim.js';
 import { STAGES } from '../src/game/level.js';
 const skill = +process.argv[2] || .8, res = [];
-for (let s = 1; s <= 12; s++) { const G = new Sim(s * 991), dt = 1 / 120; let rt = 0, log = [], stuck = 0, lx = 0, rnd = () => G.rnd();
+for (let s = 1; s <= 12; s++) { const G = new Sim(s * 991, +(process.argv[3] ?? 1)), dt = 1 / 120; let rt = 0, log = [], stuck = 0, lx = 0, rnd = () => G.rnd();
   let dec = null; while (G.mode !== 'end' && rt < 1500) { rt += dt; const p = G.p, inp = { x: 0 }; if (G.over) { log.push('사망 ' + (G.si + 1) + '-' + (G.ai + 1) + (G.lock ? '#' + (G.lock.w + 1) : '')); const a = Math.min(G.ai, G.S.arenas.length - 1); G.load(G.si, a); if (log.length > 40) break; continue; }
     const f = G.near(14)[0], sg = G.key || 1, live = G.foes.filter(e => e.st !== 'dead' && e.st !== 'gone').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x)), t = live.find(e => Math.abs(e.x - p.x) < 14);
     if (G.mode === 'play') { const th = live.find(e => (e.st === 'wind' && e.t > (FOE[e.k].wind - .1) || e.st === 'dive') && Math.abs(e.x - p.x) < 6) || G.waves.find(w => (p.x - w.x) * w.d > 0 && Math.abs(p.x - w.x) < 2.2) || G.lines.find(l => l.d - l.t > 0 && l.d - l.t < .14 && Math.abs(l.y - p.y) < 2.2) || G.cols.find(c => c.d - c.t > 0 && c.d - c.t < .12 && Math.abs(c.x - p.x) < 1.2) || G.shots.find(q => !q.own && Math.hypot(q.x - p.x, q.y - p.y) < 2.5);

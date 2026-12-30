@@ -8,9 +8,11 @@ export const FOE = {
   blade: { hp: 7, r: 2.3, wind: .44, act: .14, rec: .6, v: 4.8, cd: .7, h: 1.7 },
   spear: { hp: 7, r: 3.9, wind: .50, act: .16, rec: .8, v: 4.2, cd: .8, h: 1.7 },
   lamp: { hp: 5, r: 9, wind: .6, act: .1, rec: .75, v: 3.2, cd: 1.2, h: 1.7 },
-  shade: { hp: 7, r: 6, wind: .36, act: .26, rec: .55, v: 6.8, cd: .8, h: 1.65 },
-  heavy: { hp: 28, r: 2.9, wind: .72, act: .16, rec: 1.1, v: 2.8, cd: .9, h: 2.2, armor: 1 },
-  boss: { hp: 330, r: 9, wind: .6, act: .25, rec: .5, v: 3.8, cd: .5, h: 2.6, armor: 1 },
+  shade: { hp: 7, r: 6, wind: .36, act: .26, rec: .55, v: 6.8, cd: .8, h: 1.65, sh: 1 },
+  heavy: { hp: 28, r: 2.9, wind: .72, act: .16, rec: 1.1, v: 2.8, cd: .9, h: 2.2, armor: 1, hv: 1 },
+  ogre: { hp: 125, r: 5, wind: .66, act: .16, rec: .95, v: 3.4, cd: .8, h: 2.6, armor: 1, hv: 1, big: '철퇴귀장' }, // 첫째 층의 대장: 양쪽 충격파와 돌진
+  twin: { hp: 105, r: 7, wind: .42, act: .26, rec: .9, v: 6.6, cd: .7, h: 1.85, armor: 1, sh: 1, big: '쌍월검귀' }, // 둘째 층의 대장: 등 뒤로 사라졌다가 세 번 가른다
+  boss: { big: '천수성주', hp: 330, r: 9, wind: .6, act: .25, rec: .5, v: 3.8, cd: .5, h: 2.6, armor: 1 },
 };
 // 닌자의 기술: d 길이, a 칼날이 닿는 때, r 거리, n 세기, push 밀기, go 앞으로 내딛기
 const A = (d, a0, a1, r, n, push, go = 7.5, o = {}) => ({ d, a: [a0, a1], r, n, push, go, ...o });
@@ -20,11 +22,13 @@ export const ATK = [
   A(.34, .05, .20, 2.6, 1, 1, 5, { up: 1 }), A(.26, .0, .17, 2.6, 2, 6, 27), A(.30, 9, 9, 0, 0, 0, 0), // 올려베기, 질주 베기, 그림자 회오리
 ];
 export const RANKS = ['', '예기충천', '파죽지세', '신출귀몰', '천하무쌍'], RANKP = [0, 14, 34, 62, 100];
+// 난이도: 적 체력, 공격 간격, 예비 동작, 방을 비웠을 때 회복, 한꺼번에 덤비는 수
+export const LV = [{ n: '유유자적', d: '쉬움', hp: .7, cd: 1.5, wd: 1.25, heal: 3, tok: 0 }, { n: '용맹정진', d: '보통', hp: 1, cd: 1, wd: 1, heal: 2, tok: 0 }, { n: '수라지옥', d: '어려움', hp: 1.3, cd: .6, wd: .88, heal: 1, tok: 1 }];
 // 그림자 기술의 되돌이 시간(초). R 은 기력 100
 export const CD = { q: 2.6, w: 8, e: 2.4 }, DOOM = 3;
 
 export class Sim {
-  constructor(seed = 1) { this.seed = seed; this.ev = []; this.stats = { time: 0, hits: 0, deaths: 0, kills: 0, parry: 0, combo: 0 }; this.id = 0; this.load(0, 0); }
+  constructor(seed = 1, lv = 1) { this.seed = seed; this.lv = lv; this.D = LV[lv]; this.ev = []; this.stats = { time: 0, hits: 0, deaths: 0, kills: 0, parry: 0, combo: 0 }; this.id = 0; this.load(0, 0); }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   emit(k, d = {}) { this.ev.push({ k, ...d }); }
   load(si, ai) {
@@ -33,7 +37,8 @@ export class Sim {
     if (!ai) for (const [k, c, f = 0] of S.roam) this.spawn(k, (S.c0 + c + .5) * U, { f });
     this.emit('stage', { si, ai });
   }
-  spawn(k, x, o = {}) { const F = FOE[k], y = this.S.base + (o.f || 0) * U; const e = { id: ++this.id, k, x, y: this.G > 0 ? y : y + this.lock.h, vx: 0, vy: 0, f: sgn(this.p.x - x), st: 'spawn', t: 0, hp: F.hp, max: F.hp, h: F.h, cd: .4 + this.rnd() * F.cd, g: null, n: 0, roam: !this.lock, seed: this.rnd(), stun: 0 }; this.foes.push(e); this.emit('spawn', { e }); if (k === 'boss') { this.boss = e; e.cd = 1.2; e.turn = 0; e.sum = 0; e.poise = 0; if (this.seen) { e.hp = Math.ceil(e.max * .56); e.sum = 1; } } return e; }
+  spawn(k, x, o = {}) { const F = FOE[k], y = this.S.base + (o.f || 0) * U; const e = { id: ++this.id, k, x, y: this.G > 0 ? y : y + this.lock.h, vx: 0, vy: 0, f: sgn(this.p.x - x), st: 'spawn', t: 0, hp: Math.round(F.hp * this.D.hp), max: Math.round(F.hp * this.D.hp), h: F.h, cd: .4 + this.rnd() * F.cd * this.D.cd, tn: 0, k2: 0, g: null, n: 0, roam: !this.lock, seed: this.rnd(), stun: 0 }; this.foes.push(e); this.emit('spawn', { e }); if (k === 'boss') { this.boss = e; e.cd = 1.2; e.turn = 0; e.sum = 0; e.poise = 0; if (this.seen) { e.hp = Math.ceil(e.max * .56); e.sum = 1; } } return e; }
+  get big() { return this.foes.find(e => FOE[e.k].big && e.hp > 0) || null; }
   up(e, h) { return e.y + this.G * h; }
   // ---------- 한 걸음 ----------
   step(dt, inp) {
@@ -65,6 +70,7 @@ export class Sim {
       if (e.vy <= 0 && (y0 - top) * G >= -.02 && (y - top) * G <= 0 && !(e.drop > 0 && !s.solid)) { y = top; if (!was && e.vy < -6) this.emit('land', { e, v: -e.vy }); e.vy = 0; e.g = s; }
       else if (s.solid && e.vy > 0 && (y0 + G * e.h - bot) * G <= .01 && (y + G * e.h - bot) * G > 0) { y = bot - G * e.h; e.vy = 0; }
     }
+    if (this.lock?.h && !e.roam && e.st !== 'dead') { const h = this.lock.h, b = this.S.base, lo = G > 0 ? b : b + e.h, hi = G > 0 ? b + h - e.h : b + h; if (y < lo - .4 || y > hi + .4) { y = clamp(y, lo, hi); e.vy = Math.min(0, e.vy); } } // 천장과 바닥 밖으로는 나가지 못한다
     e.y = y; const L = this.lock; if (L && !e.roam) e.x = clamp(e.x, L.x0 + .7, L.x1 - .7); else e.x = clamp(e.x, this.S.x0 + .6, this.S.x1 - .6);
   }
   // ---------- 닌자 ----------
@@ -137,7 +143,7 @@ export class Sim {
     }
     for (const s of this.shots) if (!s.own && Math.abs(s.x - cx) < hw + .5 && Math.abs(s.y - this.up(p, .9)) < 1.6) { s.own = 1; const t = this.foes.filter(e => e.st !== 'dead' && e.st !== 'gone').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0], tx = t ? t.x - s.x : p.f, ty = t ? this.up(t, t.h * .5) - s.y : 0, d = Math.hypot(tx, ty) || 1; s.vx = tx / d * 22; s.vy = ty / d * 22; s.life = 1.6; s.n = 3; this.stop = .06; this.gain(8); this.emit('clash', { x: s.x, y: s.y, sm: 1 }); }
   }
-  striking(e) { return (e.st === 'wind' && e.mv !== 'shot' && FOE[e.k].wind * (e.k === 'boss' ? .8 : 1) - e.t < .13) || (e.st === 'act' && e.mv !== 'shot' && e.t < .1); }
+  striking(e) { return (e.st === 'wind' && e.mv !== 'shot' && FOE[e.k].wind * this.D.wd * (e.k === 'boss' ? .8 : 1) - e.t < .13) || (e.st === 'act' && e.mv !== 'shot' && e.t < .1); }
   clash(e) { const p = this.p; p.inv = Math.max(p.inv, .5); this.stats.parry++; this.stop = .14; this.slow = .35; this.gain(22); this.flair('parry', 12); p.vx = -p.f * 5; if (e.k === 'boss') { e.vx = -e.f * 4; e.poise += 26; this.combo++; this.comboT = 3; this.emit('clash', { x: (p.x + e.x) / 2, y: this.up(p, 1.1) }); if (!this.crack(e)) { e.done = 1; e.st = 'rec'; e.t = 0; e.rec = .55; e.fly = 0; } return; } e.st = 'stun'; e.t = 0; e.stun = 1.3; e.vx = -e.f * 6; e.vy = 0; e.fly = 0; this.combo++; this.comboT = 3; this.emit('clash', { x: (p.x + e.x) / 2, y: this.up(p, 1.1) }); }
   // 자세 무너뜨리기: 우두머리는 몰아치거나 받아치면 크게 빈틈이 난다
   crack(e) { if (e.poise < 100 || e.st === 'stun') return 0; e.poise = 0; e.st = 'stun'; e.t = 0; e.stun = 3.0; e.fly = 0; e.vy = Math.min(0, e.vy); this.lines = []; this.cols = []; this.stop = .18; this.slow = .5; this.emit('crack', { e, x: e.x, y: this.up(e, e.h * .6) }); return 1; }
@@ -145,14 +151,14 @@ export class Sim {
   flair(k, n) { const fresh = !this.moves.includes(k); this.moves.push(k); if (this.moves.length > 4) this.moves.shift(); this.style = Math.min(120, this.style + n * (fresh ? 1.7 : .7)); }
   gain(n) { const p = this.p, a = p.sp; p.sp = Math.min(100, p.sp + n * (1 + this.rank * .12)); if (a < 100 && p.sp >= 100) this.emit('ready'); }
   hurt(e, n, push, kind = 0) {
-    if (e.st === 'dead' || e.st === 'gone' || (e.st === 'spawn' && e.k === 'boss')) return; const F = FOE[e.k], a = ATK[kind], back = (this.p.x - e.x) * e.f < 0; if (e.k === 'heavy' && (back || e.st === 'stun')) n++; if (e.k === 'boss' && e.st === 'stun') n = Math.ceil(n * 1.6);
+    if (e.st === 'dead' || e.st === 'gone' || (e.st === 'spawn' && e.k === 'boss')) return; const F = FOE[e.k], a = ATK[kind], back = (this.p.x - e.x) * e.f < 0; if (FOE[e.k].hv && (back || e.st === 'stun')) n++; if (e.k === 'boss' && e.st === 'stun') n = Math.ceil(n * 1.6);
     if (e.doom) e.doom.dmg += n; e.hp -= n; e.roam = this.lock ? 0 : e.roam; e.flash = .12; this.combo++; this.comboT = 2.6; this.stats.combo = Math.max(this.stats.combo, this.combo); if (kind < 30) this.gain(kind === 22 || kind === 23 ? 1.6 : 2.4); this.flair(kind, 1.2 + n * .9); this.stop = Math.max(this.stop, n > 2 ? .11 : n > 1 ? .075 : .045); this.emit('hit', { e, n, kind, x: e.x, y: this.up(e, e.h * .6), d: sgn(push), combo: this.combo });
     if (e.hp <= 0) return this.kill(e, push);
     if (F.armor) { e.vx += push * .10; if (e.k === 'boss' && e.st !== 'stun') { e.poise += n * 1.5; this.crack(e); } return; }
-    if (e.g && kind < 4 && (e.st === 'act' || e.st === 'wind' && e.t > F.wind * .5)) { e.vx = push * .3; return; } // 치기 직전에는 가벼운 베기로 끊기지 않는다: 피하거나 받아쳐야 한다
+    if (e.g && kind < 4 && (e.st === 'act' || e.st === 'wind' && e.t > F.wind * this.D.wd * .5)) { e.vx = push * .3; return; } // 치기 직전에는 가벼운 베기로 끊기지 않는다: 피하거나 받아쳐야 한다
     const fly = !e.g || a?.up; e.st = 'hurt'; e.t = 0; e.vx = push; if (a?.up) { e.vy = 10; e.g = null; this.p.vy = Math.max(this.p.vy, 13.2); } else if (a?.spike && fly) { e.vy = -26; e.spike = 1; } else if (fly) { e.vy = 4; e.vx = this.p.f * 1.2; } else if (kind === 4 || kind === 23) e.vy = 6;
   }
-  kill(e, push) { e.st = 'dead'; e.t = 0; e.vx = push * 1.2; e.fly = 0; this.stats.kills++; for (const k in this.cds) this.cds[k] -= .7; this.emit('kill', { e, x: e.x, y: this.up(e, e.h * .5), d: sgn(push) }); const last = !this.foes.some(q => q.st !== 'dead'); if (e.k === 'boss') { for (const q of this.foes) if (q !== e && q.st !== 'dead') { q.st = 'dead'; q.t = 0; this.emit('kill', { e: q, x: q.x, y: this.up(q, .8), d: 1 }); } this.shots = []; this.waves = []; this.slow = 1.8; this.stop = .35; this.lines = []; this.cols = []; } else if (last && this.lock) this.slow = .4; if (e.k !== 'boss' && this.rnd() < (this.p.hp <= 2 ? .4 : .1)) this.pick.push({ x: e.x, y: this.up(e, .8), t: 0 }); }
+  kill(e, push) { e.st = 'dead'; e.t = 0; e.vx = push * 1.2; e.fly = 0; this.stats.kills++; for (const k in this.cds) this.cds[k] -= .7; this.emit('kill', { e, x: e.x, y: this.up(e, e.h * .5), d: sgn(push) }); const last = !this.foes.some(q => q.st !== 'dead'); if (e.k === 'boss') { for (const q of this.foes) if (q !== e && q.st !== 'dead') { q.st = 'dead'; q.t = 0; this.emit('kill', { e: q, x: q.x, y: this.up(q, .8), d: 1 }); } this.shots = []; this.waves = []; this.slow = 1.8; this.stop = .35; this.lines = []; this.cols = []; } else if (FOE[e.k].big) { this.slow = 1; this.stop = .22; } else if (last && this.lock) this.slow = .4; if (e.k !== 'boss' && this.rnd() < (this.p.hp <= 2 ? .4 : .1)) this.pick.push({ x: e.x, y: this.up(e, .8), t: 0 }); }
   damage(n, src, pit) {
     const p = this.p; if (p.st === 'dead' || p.st === 'sp' || this.mode !== 'play') return 0; if (p.inv > 0 && !pit) { if (p.st === 'dash' && !p.ev) { p.ev = 1; this.slow = .3; this.gain(14); this.flair('evade', 8); this.emit('evade', { e: p }); } return 0; }
     p.hp -= n; this.stats.hits++; this.combo = 0; this.style *= .35; p.inv = 1.1; p.st = 'hurt'; p.t = 0; if (!pit) { p.vx = sgn(p.x - src) * 9; p.vy = p.g ? 5 : 3; } this.stop = .09; this.emit('ouch', { e: p }); if (p.hp <= 0) { p.st = 'dead'; p.t = 0; p.hp = 0; this.stats.deaths++; this.slow = .8; this.emit('dead', { e: p }); } return 1;
@@ -170,20 +176,20 @@ export class Sim {
     if (e.st === 'free') {
       if (ad > 16 && !this.lock) { e.vx = 0; return this.move(e, dt); } if (Math.abs(dx) > .3) e.f = sgn(dx);
       const busy = this.foes.filter(q => q !== e && (q.st === 'wind' || q.st === 'act') && (q.k === 'lamp') === (e.k === 'lamp')).length;
-      const tok = this.foes.length > 2 ? 2 : 1; let v = 0; if (e.k === 'lamp') v = ad < 5 ? -1 : ad > 9.5 ? 1 : 0; else { const hold = busy > tok || e.cd > .5 ? F.r + 1.6 + e.seed * 1.6 : F.r * (e.k === 'shade' ? .8 : .72); v = ad > hold + .3 ? 1 : ad < hold - 1 ? -.6 : 0; }
+      const tok = (this.foes.length > 2 ? 2 : 1) + this.D.tok; let v = 0; if (e.k === 'lamp') v = ad < 5 ? -1 : ad > 9.5 ? 1 : 0; else { const hold = busy > tok || e.cd > .5 ? F.r + 1.6 + e.seed * 1.6 : F.r * (F.sh ? .8 : .72); v = ad > hold + .3 ? 1 : ad < hold - 1 ? -.6 : 0; }
       // 겹쳐 서지 않기
       for (const q of this.foes) if (q !== e && q.st !== 'dead' && Math.abs(q.x - e.x) < 1.1 && Math.abs(q.y - e.y) < 1) v += (e.x - q.x || e.id - q.id) * e.f > 0 ? .7 : -.7;
       let vx = clamp(v, -1, 1) * e.f * F.v; if (e.g && !this.S.slabs.some(s => s === e.g && e.x + sgn(vx) * .7 > s.x0 && e.x + sgn(vx) * .7 < s.x1)) vx = 0; e.vx += (vx - e.vx) * Math.min(1, dt * 9);
       if (!same && e.g && this.lock && e.cd <= 0 && e.k !== 'lamp' && ad < 5) { if ((p.y - e.y) * this.G > 2 && this.S.rows.length > 3) { e.vy = 17.5; e.cd = 1; } else if ((p.y - e.y) * this.G < -2) { e.drop = .25; e.cd = 1; } }
-      if (e.cd <= 0 && e.g && ad < F.r && (same || e.k === 'lamp') && busy < (e.k === 'lamp' ? 1 + (this.si > 0) : tok + 1)) { e.st = 'wind'; e.t = 0; e.done = 0; e.mv = e.k === 'lamp' ? 'shot' : 'cut'; e.vx = 0; this.emit('wind', { e }); }
-    } else if (e.st === 'wind') { e.vx *= Math.exp(-dt * 10); if (e.k === 'heavy') e.f = e.t < .5 ? sgn(dx) : e.f; if (e.t > F.wind) { e.st = 'act'; e.t = 0; this.emit('swing', { e }); if (e.k === 'blade') e.vx = e.f * 11; if (e.k === 'spear') e.vx = e.f * 7; if (e.k === 'shade') e.vx = e.f * 24; if (e.k === 'lamp') { const y = this.up(e, 1.35), tx = p.x - e.x, ty = this.up(p, .9) - y, d = Math.hypot(tx, ty) || 1; this.shots.push({ k: 'orb', x: e.x + e.f * .7, y, vx: tx / d * 9.6, vy: ty / d * 9.6, own: 0, life: 3, n: 1 }); } if (e.k === 'heavy') { this.stop = .03; const y = e.y; this.waves.push({ x: e.x + e.f * 1.8, y, d: e.f, v: 11, life: .85, G: this.G }); this.emit('slam', { x: e.x + e.f * 1.8, y }); } } }
-    else if (e.st === 'act') { if (e.k !== 'lamp' && !e.done && (dx * e.f > -.7) && ad < (e.k === 'shade' ? 1.5 : F.r + .25) && (p.y - e.y) * this.G < 1.9 && (p.y - e.y) * this.G > -1.2) { if (this.damage(e.k === 'heavy' ? 2 : 1, e.x)) e.done = 1; } e.vx *= Math.exp(-dt * (e.k === 'shade' ? 2 : 8)); if (e.t > F.act) { e.st = 'rec'; e.t = 0; } }
-    else if (e.st === 'rec') { e.vx *= Math.exp(-dt * 8); if (e.t > F.rec) { e.st = 'free'; e.t = 0; e.cd = F.cd * (.6 + .7 * this.rnd()); } }
+      if (e.cd <= 0 && e.g && ad < F.r && (same || e.k === 'lamp') && busy < (e.k === 'lamp' ? 1 + (this.si > 0) : tok + 1)) { e.st = 'wind'; e.t = 0; e.done = 0; e.mv = e.k === 'lamp' ? 'shot' : 'cut'; e.vx = 0; e.k2 = 0; e.tn++; if (e.k === 'ogre' && e.tn % 2 === 0) e.mv = 'charge'; if (e.k === 'twin' && e.tn % 2 === 0) { const L = this.lock; this.emit('vanish', { x: e.x, y: this.up(e, 1), e }); e.x = p.x - p.f * 2.6; if (L) e.x = clamp(e.x, L.x0 + .8, L.x1 - .8); e.y = p.g ? p.y : e.y; e.f = sgn(p.x - e.x); this.emit('appear', { e, x: e.x, y: this.up(e, 1) }); } this.emit('wind', { e }); }
+    } else if (e.st === 'wind') { e.vx *= Math.exp(-dt * 10); if (F.hv) e.f = e.t < .5 ? sgn(dx) : e.f; if (e.t > F.wind * this.D.wd) { e.st = 'act'; e.t = 0; this.emit('swing', { e }); if (e.k === 'blade') e.vx = e.f * 11; if (e.k === 'spear') e.vx = e.f * 7; if (F.sh) e.vx = e.f * 24; if (e.mv === 'charge') e.vx = e.f * 21; if (e.k === 'lamp') { const y = this.up(e, 1.35), tx = p.x - e.x, ty = this.up(p, .9) - y, d = Math.hypot(tx, ty) || 1; this.shots.push({ k: 'orb', x: e.x + e.f * .7, y, vx: tx / d * 9.6, vy: ty / d * 9.6, own: 0, life: 3, n: 1 }); } if (F.hv && e.mv !== 'charge') { this.stop = .03; const y = e.y; for (const d of e.k === 'ogre' ? [1, -1] : [1]) this.waves.push({ x: e.x + e.f * d * 1.8, y, d: e.f * d, v: e.k === 'ogre' ? 13 : 11, life: e.k === 'ogre' ? 1.1 : .85, G: this.G }); this.emit('slam', { x: e.x + e.f * 1.8, y }); } } }
+    else if (e.st === 'act') { if (e.k !== 'lamp' && !e.done && (dx * e.f > -.7) && ad < (F.sh ? 1.5 : e.mv === 'charge' ? 1.7 : e.k === 'ogre' ? 3.2 : F.r + .25) && (p.y - e.y) * this.G < 1.9 && (p.y - e.y) * this.G > -1.2) { if (this.damage(F.hv && e.mv !== 'charge' ? 2 : 1, e.x)) e.done = 1; } e.vx *= Math.exp(-dt * (e.mv === 'charge' ? .8 : F.sh ? 2 : 8)); if (e.t > (e.mv === 'charge' ? .5 : F.act)) { if (e.k === 'twin' && ++e.k2 < (this.lv > 1 ? 4 : 3)) { e.st = 'wind'; e.t = F.wind * this.D.wd - .24; e.done = 0; e.vx = 0; e.f = sgn(dx); this.emit('wind', { e, quick: 1 }); } else { e.st = 'rec'; e.t = 0; } } }
+    else if (e.st === 'rec') { e.vx *= Math.exp(-dt * 8); if (e.t > F.rec) { e.st = 'free'; e.t = 0; e.cd = F.cd * this.D.cd * (.6 + .7 * this.rnd()); } }
     this.move(e, dt, .1);
   }
   // 성의 주인
   lord(e, dt, dx, ad) {
-    const p = this.p, rage = e.hp < e.max / 2, L = this.lock, W = rage ? .8 : 1;
+    const p = this.p, rage = e.hp < e.max / 2, L = this.lock, W = (rage ? .8 : 1) * this.D.wd;
     if (rage && !e.rage) { e.rage = 1; e.st = 'rec'; e.t = 0; e.rec = 2.4; e.fly = 0; e.mv = 'roar'; e.poise = 0; this.lines = []; this.cols = []; this.shots = this.shots.filter(q => q.own); p.inv = Math.max(p.inv, 1); this.seen = 1; this.pick.push({ x: e.x, y: this.up(e, 1.2), t: 0 }, { x: e.x + .6, y: this.up(e, .8), t: 0 }); this.emit('rage', { e }); }
     e.poise = Math.max(0, e.poise - dt * 4); const sum = e.hp < e.max * .25 ? 2 : e.hp < e.max * .72 ? 1 : 0;
     const r0 = this.rnd(), hit = (r, n = 1) => { if (!e.done && ad < r && Math.abs(p.y - e.y) < 2 && dx * e.f > -.8 && this.damage(n, e.x)) e.done = 1; };
@@ -226,12 +232,12 @@ export class Sim {
   turn() { const o = this.G, L = this.lock; if (!L || !L.h) return; this.G = -o; this.flip = { t: 0, d: 1.05, from: o }; for (const e of [this.p, ...this.foes]) { e.y += o * e.h; e.vy = -Math.abs(e.vy) * .2; e.g = null; if (!(e.k === 'boss' && e.st === 'gone' && e.mv === 'iai')) e.fly = 0; if (e.st === 'gone' || e.st === 'hang') { e.st = 'free'; e.fly = 0; } } this.waves = []; this.lines = []; this.cols = []; this.sh = []; this.emit('flip', { G: this.G }); }
   flow(dt) {
     const S = this.S, p = this.p, A = S.arenas[this.ai];
-    if (!this.lock && A && !A.done && p.st !== 'dead' && p.g && p.x > A.x0 + 2.4 && p.x < A.x1) { this.lock = { x0: A.x0, x1: A.x1, h: A.h, w: -1, A }; for (const e of this.foes) if (e.st !== 'dead') { if (e.x > A.x0 && e.x < A.x1) e.roam = 0; else this.kill(e, 1); } p.x = clamp(p.x, A.x0 + .7, A.x1 - .7); this.emit('lock', { a: this.ai, boss: A.boss }); this.next = A.boss ? 1.4 : .7; }
+    if (!this.lock && A && !A.done && p.st !== 'dead' && p.g && p.x > A.x0 + 2.4 && p.x < A.x1) { this.lock = { x0: A.x0, x1: A.x1, h: A.h, w: this.ck && this.ck.si === this.si && this.ck.ai === this.ai ? this.ck.w - 1 : -1, A }; for (const e of this.foes) if (e.st !== 'dead') { if (e.x > A.x0 && e.x < A.x1) e.roam = 0; else this.kill(e, 1); } p.x = clamp(p.x, A.x0 + .7, A.x1 - .7); this.emit('lock', { a: this.ai, boss: A.boss }); this.next = A.boss ? 1.4 : .7; }
     const L = this.lock; if (!L) return;
     if (this.next !== null) { if (this.flip || this.clapT > 0) return; if ((this.next -= dt) > 0) return; const wv = L.A.waves[L.w + 1];
-      if (wv) { if (wv.flip && L.turned !== L.w + 1) { L.turned = L.w + 1; this.clap(); this.next = .45; return; } this.next = null; L.w++; this.emit('wave', { n: L.w + 1, of: L.A.waves.length }); if (wv.e[0] === 'boss') this.spawn('boss', L.x1 - 14); else wv.e.forEach((k, i) => { const s = i % 2 ? -1 : 1, m = (L.x1 - L.x0) / 2 - 2, far = 6 + (i >> 1) * 2.4 + this.rnd() * 1.5; let x = p.x + s * far; if (x < L.x0 + 1.5 || x > L.x1 - 1.5) x = p.x - s * (far + 1.6); this.spawn(k, clamp(x, L.x0 + 1.5, L.x1 - 1.5)); }); return; }
+      if (wv) { if (wv.flip && L.turned !== L.w + 1) { L.turned = L.w + 1; this.clap(); this.next = .45; return; } this.next = null; L.w++; if (FOE[wv.e[0]].big && wv.e[0] !== 'boss' && !this.ck) { this.ck = { si: this.si, ai: this.ai, w: L.w }; for (const d of [-1, 1]) this.pick.push({ x: p.x + d * 1.5, y: this.up(p, 1), t: 0 }); } this.emit('wave', { n: L.w + 1, of: L.A.waves.length }); if (wv.e[0] === 'boss') this.spawn('boss', L.x1 - 14); else wv.e.forEach((k, i) => { const s = i % 2 ? -1 : 1, m = (L.x1 - L.x0) / 2 - 2, far = 6 + (i >> 1) * 2.4 + this.rnd() * 1.5; let x = p.x + s * far; if (x < L.x0 + 1.5 || x > L.x1 - 1.5) x = p.x - s * (far + 1.6); this.spawn(k, clamp(x, L.x0 + 1.5, L.x1 - 1.5)); }); return; }
       if (this.G < 0) { this.clap(); this.next = .3; return; }
-      this.next = null; const last = this.ai === S.arenas.length - 1; this.lock = null; this.ai++; p.hp = Math.min(PMAX, p.hp + 2); this.emit('clear', { last });
+      this.next = null; const last = this.ai === S.arenas.length - 1; this.lock = null; this.ai++; p.hp = Math.min(PMAX, p.hp + this.D.heal); this.ck = null; this.emit('clear', { last });
       if (last) { if (this.si < 2) { this.mode = 'exit'; this.exit = 1.5; this.emit('exit'); } else { this.mode = 'end'; this.emit('end'); } } return; }
     if (p.st !== 'dead' && !this.foes.some(e => e.st !== 'dead')) this.next = L.A.boss ? 2.6 : .9;
   }

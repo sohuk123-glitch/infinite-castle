@@ -64,9 +64,9 @@ export function pose(e, sim) {
     const W = { cut: 'coil', shot: 'fan', leap: 'coil', clap: 'call', call: 'call', iai: 'special', rain: 'call' }, A = { cut: 'stab', shot: 'bowlb', clap: 'stun', call: 'call' };
     if (e.st === 'wind') return [P[W[e.mv]], 0, 14]; if (e.st === 'hang') return [P.raise, 0, 30]; if (e.st === 'dive') return [P.plunge, 0, 40]; if (e.st === 'act') return [P[A[e.mv]] || P.lord, 0, 45]; if (e.st === 'rec') return [e.mv === 'roar' ? P.roar : e.mv === 'iai' ? P.sheath : e.mv === 'leap' ? P.kneel : e.mv === 'cut' ? P.chop : P.lord, 0, 10]; return [sp > .1 ? run(e.ph, .45, P.lord) : P.lord, 0, 9];
   }
-  const w = { blade: ['raise', 'chop'], heavy: ['raise', 'chop'], shade: ['coil', 'stab'], spear: ['coil', 'stab'], lamp: ['bowl', 'bowlb'] }[e.k];
+  const w = { blade: ['raise', 'chop'], heavy: ['raise', 'chop'], ogre: e.mv === 'charge' ? ['coil', 'dash'] : ['raise', 'chop'], shade: ['coil', 'stab'], twin: ['coil', e.k2 % 2 ? 'chop' : 'stab'], spear: ['coil', 'stab'], lamp: ['bowl', 'bowlb'] }[e.k];
   if (e.st === 'wind') return [P[w[0]], 0, 13]; if (e.st === 'act') return [P[w[1]], 0, 50]; if (e.st === 'rec') return [blend(P[w[1]], P.stand, cl(t * 1.5 - .4)), 0, 20];
-  const b = e.k === 'shade' ? P.ninja : WALK; return [sp > .05 ? run(e.ph, Math.min(1, .5 + sp * .6), b) : { ...b, p: [0, b.p[1] + .012 * Math.sin(sim.t * 2.4 + e.id)] }, 0, 12];
+  const b = e.k === 'shade' || e.k === 'twin' ? P.ninja : WALK; return [sp > .05 ? run(e.ph, Math.min(1, .5 + sp * .6), b) : { ...b, p: [0, b.p[1] + .012 * Math.sin(sim.t * 2.4 + e.id)] }, 0, 12];
 }
 
 // ---------- 몸 ----------
@@ -78,6 +78,8 @@ const LOOK = {
   lamp: { cloth: [.36, .18, .05], dark: [.10, .07, .06], trim: [.60, .40, .14], w: 1.0, skirt: .72, hat: 1, mask: 1, rim: [1.3, .70, .25] },
   shade: { cloth: [.10, .05, .09], dark: [.05, .035, .06], trim: [.45, .06, .16], w: .92, blade: .52, twin: 1, mask: 2, tail: 1, rim: [1.2, .35, .55] },
   heavy: { cloth: [.19, .10, .07], dark: [.07, .055, .055], trim: [.50, .34, .12], w: 1.5, mallet: 1, skirt: .60, plate: 1, mask: 1, rim: [1.2, .60, .28] },
+  ogre: { cloth: [.26, .035, .025], dark: [.045, .035, .04], trim: [.72, .46, .12], w: 1.62, mallet: 1, skirt: .66, plate: 1, mask: 1, hair: 2, rim: [1.7, .50, .20] },
+  twin: { cloth: [.40, .37, .46], dark: [.045, .035, .07], trim: [.62, .05, .16], w: .98, blade: .86, twin: 1, mask: 2, tail: 1, hair: 1, rim: [1.1, .55, 1.3] },
   boss: { cloth: [.40, .36, .31], dark: [.055, .04, .05], trim: [.48, .035, .03], w: 1.12, blade: 1.55, skirt: .95, long: 1, mask: 3, hair: 1, crown: 1, plate: 1, rim: [1.3, .62, .30] },
   boss2: { cloth: [.13, .018, .022], dark: [.02, .012, .016], trim: [.95, .42, .10], w: 1.16, blade: 1.75, skirt: 1.0, long: 1, mask: 4, hair: 2, crown: 1, plate: 1, rim: [1.9, .38, .14] },
 };
@@ -123,7 +125,7 @@ export function person(kind) {
   if (L.pole) parts.push(tube(() => [a3.copy(S.hR).addScaledVector(S.sw, -.95), S.hR, a4.copy(S.hR).addScaledVector(S.sw, L.pole)], () => [.022, .022], [.30, .13, .06], 3, 6, 4), { nu: 4, nv: 5, wrap: 1, k: 2, c: [.5, .5, .5], f(u, v, o) { const A = u * TAU, w = .055 * Math.sin(Math.min(1, v * .85 + .15) * Math.PI) + .002; a3.crossVectors(S.sw, Z).normalize(); a4.copy(S.hR).addScaledVector(S.sw, L.pole + v * .42); o[0] = a4.x + a3.x * Math.cos(A) * w; o[1] = a4.y + a3.y * Math.cos(A) * w; o[2] = a4.z + Math.sin(A) * .012; } }); else if (L.blade) parts.push(...sword('hR', 'sw', L.blade)); if (L.twin) parts.push(...sword('hL', 'sw2', L.blade));
   if (L.mallet) parts.push(tube(() => [a3.copy(S.hR).addScaledVector(S.sw, -.4), S.hR, a4.copy(S.hR).addScaledVector(S.sw, 1.0)], () => [.03, .03], [.26, .14, .07], 3, 6, 4), { nu: 12, nv: 7, wrap: 1, k: 3, c: (u, v) => v < .2 || v > .8 ? L.trim : [.24, .13, .07], f(u, v, o) { const A = u * TAU, q = [0, 1, 1, 1, 1, 1, 1, 0][Math.round(v * 7)] * .21; a3.crossVectors(S.sw, Z).normalize(); a4.copy(S.hR).addScaledVector(S.sw, 1.0 + Math.cos(A) * q).addScaledVector(a3, (cl((v * 7 - 1) / 5) - .5) * .66); o[0] = a4.x; o[1] = a4.y; o[2] = a4.z + Math.sin(A) * q; } });
   const fig = new Figure(parts, 0), cur = structuredClone(P.stand), M = new THREE.Matrix4(), R = new THREE.Matrix4(); let yaw = null, spin = 0; fig.S = S; fig.kind = kind;
-  const size = { heavy: 1.24, boss: 1.47, boss2: 1.52, shade: .97 }[kind] || 1; fig.reset = () => { yaw = null; };
+  const size = { heavy: 1.24, ogre: 1.5, twin: 1.09, boss: 1.47, boss2: 1.52, shade: .97 }[kind] || 1; fig.reset = () => { yaw = null; };
   // roll: 뒤집힘(0~π), dt 는 실제 흐른 시간
   fig.update = (e, sim, dt, t, roll) => {
     S.t = t + (e.seed || 0) * 9; if (e.flo > 0) e.flo -= dt; const [tp, , rate] = pose(e, sim), k = 1 - Math.exp(-dt * rate); for (const q in B) if (Array.isArray(tp[q])) tp[q].forEach((v, i) => { cur[q][i] += (v - cur[q][i]) * k; }); else { let d = tp[q] - cur[q]; if (q === 's') d = ((d + 540) % 360) - 180; cur[q] += d * k; }
